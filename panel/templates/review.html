@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Review inventory · Parallax CP{% endblock %}
+{% block body %}
+  <a class="back" href="{% url 'imports' %}">← Parachute imports</a>
+  <div class="heading">
+    <div>
+      <p class="eyebrow">{{ doc.source }} → Parallax CP</p>
+      <h1>Review inventory</h1>
+    </div>
+    <a class="button" href="{% url 'download' batch.pk %}">Download manifest</a>
+  </div>
+  {% if doc.additionalPagesAdvertised %}
+    <p class="notice">The source advertises another page. This inventory covers only the records in this file.</p>
+  {% endif %}
+  {% if doc.inventoryType == "sample" %}
+    <p class="notice">This manifest contains a sample inventory.</p>
+  {% endif %}
+  <section class="card">
+    <div class="toolbar">
+      <h2>{{ doc.sites|length }} site{{ doc.sites|length|pluralize }}</h2>
+      {% if batch.applied_at %}
+        <a class="button" href="{% url 'sites' %}">View site directory</a>
+      {% else %}
+        <form method="post" action="{% url 'apply' batch.pk %}">
+          {% csrf_token %}
+          <button class="primary">Add to site directory</button>
+        </form>
+      {% endif %}
+    </div>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Domain</th>
+            <th>Aliases</th>
+            <th>Requested PHP</th>
+            <th>Migration</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in doc.sites %}
+            <tr>
+              <td>
+                {% if batch.applied_at %}
+                  <a class="domain" href="{% url 'site' row.domain %}">{{ row.domain }}</a>
+                {% else %}
+                  <strong>{{ row.domain }}</strong>
+                {% endif %}
+              </td>
+              <td>{{ row.aliases|join:", "|default:"—" }}</td>
+              <td>{{ row.phpVersion|default:"Unspecified" }}</td>
+              <td>
+                <a href="{% url 'checklist' batch.pk row.domain %}">Site checklist</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="foot">
+      {% if batch.applied_at %}Added to the directory {{ batch.applied_at|date:"M j, Y H:i" }} UTC.{% else %}Adding sites records their requested settings. You prepare hosting separately on each site.{% endif %}
+    </p>
+  </section>
+{% endblock %}

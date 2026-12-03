@@ -1,0 +1,7 @@
+{% if state.active %}
+  <span class="pill live">Deployed</span>
+{% elif state %}
+  <span class="pill prepared">Prepared</span>
+{% else %}
+  <span class="pill">In directory</span>
+{% endif %}

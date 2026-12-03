@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>{% block title %}Parallax CP{% endblock %}</title>
+    <link rel="stylesheet" href="{% url 'style' %}">
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="bar">
+      <a class="brand" href="{% url 'sites' %}">
+        <span class="mark" aria-hidden="true">
+          <i>
+          </i>
+          <i>
+          </i>
+          <i>
+          </i>
+        </span>Parallax <b>CP</b>
+      </a>
+      {% if user.is_authenticated %}
+        <nav aria-label="Main navigation">
+          <a {% if section == 'sites' %}aria-current="page"{% endif %}
+             href="{% url 'sites' %}">Sites</a>
+          <a {% if section == 'imports' %}aria-current="page"{% endif %}
+             href="{% url 'imports' %}">Parachute imports</a>
+        </nav>
+        <div class="account">
+          <span>{{ user.get_username }}</span>
+          <form action="{% url 'logout' %}" method="post">
+            {% csrf_token %}
+            <button class="quiet">Sign out</button>
+          </form>
+        </div>
+      {% endif %}
+    </header>
+    <main id="main">
+      {% for message in messages %}
+        <p class="notice {{ message.tags }}" role="status">{{ message }}</p>
+      {% endfor %}
+      {% block body %}{% endblock %}
+    </main>
+  </body>
+</html>

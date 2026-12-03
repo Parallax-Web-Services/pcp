@@ -1,0 +1,22 @@
+[Unit]
+Description=Parallax Control Panel
+After=network.target parallax-cp-ops.socket
+Requires=parallax-cp-ops.socket
+
+[Service]
+User=parallax-panel
+Group=parallax-panel
+WorkingDirectory=/opt/parallax-cp/current
+EnvironmentFile=/etc/parallax-cp/panel.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/parallax-cp/venv/bin/gunicorn --bind 127.0.0.1:8740 --workers 2 --threads 2 --timeout 100 panel.wsgi:application
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/parallax-cp
+
+[Install]
+WantedBy=multi-user.target
