@@ -11,18 +11,18 @@
     <a class="button primary" href="{{ route('imports.index') }}">Import sites</a>
   </div>
 </div>
-<section class="card" aria-label="Site directory">
+<section class="card directory" aria-label="Site directory">
   @if($rows)
     <div class="scroll"><table>
-      <thead><tr><th>Domain</th><th>Source</th><th>Runtime</th><th>Hosting status</th><th>Current release</th></tr></thead>
+      <thead><tr><th scope="col">Domain</th><th scope="col">Source</th><th scope="col">Runtime</th><th scope="col">Hosting status</th><th scope="col">Current release</th></tr></thead>
       <tbody>
       @foreach($rows as $row)
         <tr>
           <td><a class="domain" href="{{ route('sites.show', $row['domain']) }}">{{ $row['domain'] }}</a></td>
-          <td>{{ $row['source'] }}</td>
-          <td>{{ $row['state'] ? 'PHP '.$row['state']['php'] : ($row['php'] ? $row['php'].' requested' : 'Unspecified') }}</td>
-          <td>@include('status', ['state' => $row['state']])</td>
-          <td class="mono">{{ substr($row['state']['active'] ?? '—', 0, 12) }}</td>
+          <td data-label="Source">{{ $row['source'] }}</td>
+          <td data-label="Runtime">{{ $row['state'] ? 'PHP '.$row['state']['php'] : ($row['php'] ? $row['php'].' requested' : 'Unspecified') }}</td>
+          <td data-label="Hosting status">@include('status', ['state' => $row['state']])</td>
+          <td data-label="Current release" class="mono">{{ substr($row['state']['active'] ?? '—', 0, 12) }}</td>
         </tr>
       @endforeach
       </tbody>
