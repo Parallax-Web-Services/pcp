@@ -4,6 +4,8 @@ import hashlib
 import ipaddress
 import json
 import re
+import sys
+from pathlib import Path
 from datetime import datetime, timezone
 
 FORMAT = "parachute.hosting-migration.v1"
@@ -17,16 +19,9 @@ DESTINATION = "Parallax Control Panel"
 MAX_BYTES = 4 * 1024 * 1024
 LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 PHP = re.compile(r"(?:php[- ]?)?\d{1,2}(?:\.\d{1,2}){0,2}", re.I)
-MIGRATION_CHECKS = {
-    "runtime": "Confirm the document root, PHP version, extensions, aliases and redirects.",
-    "restore": "Restore the application, database and uploads on the private destination.",
-    "login": "Sign in, verify existing records and save a new record.",
-    "release": "Deploy a Git release and verify rollback with the saved data.",
-    "jobs": "Map scheduled jobs and verify each as the site's Unix user.",
-    "backup": "Restore a backup into a separate site and check its database and uploads.",
-    "https": "Verify public HTTPS and certificate renewal for the intended hostnames.",
-    "cutover": "Reconcile writes, confirm the return path and obtain cutover approval.",
-}
+MIGRATION_CHECKS = json.loads(
+    Path(__file__).with_name("migration-checks.json").read_text()
+)
 
 
 def default_checks():
@@ -220,3 +215,14 @@ def normalize(raw, kind):
     digest = hashlib.sha256(canonical).hexdigest()
     document["createdAt"] = timestamp or datetime.now(timezone.utc).isoformat()
     return document, digest
+
+
+if __name__ == "__main__":
+    try:
+        document, fingerprint = normalize(
+            sys.stdin.buffer.read(MAX_BYTES + 1), sys.argv[1]
+        )
+        json.dump({"document": document, "fingerprint": fingerprint}, sys.stdout)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(2)

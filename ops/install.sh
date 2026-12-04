@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
-# Install the single-server private preview on Ubuntu 24.04.
-set -euo pipefail
-test "$(id -u)" = 0 || { echo "Run as root on the target guest." >&2; exit 1; }
+# Install the Laravel operator dashboard and its local hosting service on Ubuntu 24.04.
+set -Eeuo pipefail
+[[ $(id -u) = 0 ]] || { echo 'Run as root on the target guest.' >&2; exit 1; }
 . /etc/os-release
-test "$ID:$VERSION_ID" = ubuntu:24.04 || { echo "This installer targets Ubuntu 24.04." >&2; exit 1; }
+[[ "$ID:$VERSION_ID" = ubuntu:24.04 ]] || { echo 'Ubuntu 24.04 is required.' >&2; exit 1; }
 src=$(cd "$(dirname "$0")/.." && pwd -P)
 base=/opt/parallax-cp
 host=/var/lib/parallax-cp-host
 etc=/etc/parallax-cp
 data=/var/lib/parallax-cp
+pool=/etc/php/8.3/fpm/pool.d/parallax-dashboard.conf
+ng=/etc/nginx/conf.d
 exec 9>/run/lock/parallax-cp-install.lock
 flock -x 9
 if [[ ! -f "$etc/installation" ]]; then
-    for path in "$base" "$host" "$etc" "$data" /srv/parallax-cp /usr/local/sbin/parallax-cp /etc/nginx/conf.d/00-parallax-preview.conf /etc/systemd/system/parallax-cp{.service,-ops.socket,-ops@.service}; do
-        [[ ! -e "$path" && ! -L "$path" ]] || { echo "Existing resource $path. Inspect it before installing." >&2; exit 1; }
+    for path in "$base" "$host" "$etc" "$data" /srv/parallax-cp /usr/local/sbin/parallax-cp "$ng/00-parallax-preview.conf" \
+        "$pool" "$ng/parallax-dashboard.conf" "$ng/parallax-dashboard-ingress.conf" /etc/systemd/system/parallax-cp{.service,-ops.socket,-ops@.service}; do
+        [[ ! -e "$path" && ! -L "$path" ]] || { echo "Existing resource $path." >&2; exit 1; }
     done
     for name in parallax-panel parallax-build; do
         if getent passwd "$name" >/dev/null || getent group "$name" >/dev/null; then echo "Existing identity $name." >&2; exit 1; fi
@@ -23,7 +26,8 @@ if [[ ! -f "$etc/installation" ]]; then
     touch "$etc/installation"
 fi
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
-apt-get -q --no-install-recommends --no-remove -y -o DPkg::Lock::Timeout=90 install nginx php8.3-fpm php8.3-cli php8.3-mysql mysql-server acl python3-venv git openssl ca-certificates curl
+apt-get -q --no-install-recommends --no-remove -y -o DPkg::Lock::Timeout=90 install nginx php8.3-fpm php8.3-cli \
+    php8.3-mysql php8.3-mbstring php8.3-xml php8.3-curl php8.3-sqlite3 php8.3-zip composer mysql-server acl git openssl ca-certificates curl
 for name in parallax-panel parallax-build; do
     getent passwd "$name" >/dev/null || useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$name"
 done
@@ -31,39 +35,123 @@ install -d -m 0755 "$base" "$base/versions" "$host"
 install -d -o root -g parallax-panel -m 0750 "$host/status"
 install -d -m 0700 "$host/sites" "$host/backups"
 install -d -m 0711 /srv/parallax-cp
-install -d -o parallax-panel -g parallax-panel -m 0700 "$data"
-version=$(cd "$src" && find panel host tools manage.py requirements.txt -type f ! -path '*/__pycache__/*' ! -name '*.pyc' -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
-release="$base/versions/$version"
-if [[ ! -d "$release" ]]; then
-    candidate=$(mktemp -d "$base/versions/build.XXXXXXXX")
-    tar -C "$src" --exclude='__pycache__' --exclude='*.pyc' -cf - panel host tools manage.py requirements.txt | tar --no-same-owner -xf - -C "$candidate"
-    chmod -R u=rwX,go=rX "$candidate"
-    chmod 0755 "$candidate"
-    mv -T "$candidate" "$release"
-fi
-python3 -m venv "$base/venv"
-"$base/venv/bin/pip" --disable-pip-version-check install -q -r "$release/requirements.txt"
-if [[ ! -e "$etc/panel.env" ]]; then
-    (umask 077; printf 'PCP_STATE=%s\nPCP_SECRET_KEY=%s\n' "$data" "$(openssl rand -hex 48)" > "$etc/panel.env")
-    chgrp parallax-panel "$etc/panel.env"; chmod 0640 "$etc/panel.env"
+install -d -o parallax-panel -g parallax-panel -m 0700 "$data" "$data/laravel" "$data/laravel/framework" \
+    "$data/laravel/framework/cache" "$data/laravel/framework/cache/data" "$data/laravel/framework/views" \
+    "$data/laravel/framework/sessions" "$data/laravel/logs" "$data/laravel/tmp"
+if [[ ! -e "$etc/dashboard.env" ]]; then
+    (umask 077; {
+        echo 'APP_NAME="Parallax CP"'
+        echo 'APP_ENV=production'
+        echo 'APP_DEBUG=false'
+        printf 'APP_KEY=base64:%s\n' "$(openssl rand -base64 32)"
+        echo "DB_DATABASE=$data/panel.sqlite3"
+        echo "LARAVEL_STORAGE_PATH=$data/laravel"
+        echo 'LOG_CHANNEL=stderr'
+    } > "$etc/dashboard.env")
+    chgrp parallax-panel "$etc/dashboard.env"
+    chmod 0640 "$etc/dashboard.env"
 fi
 if [[ ! -e "$etc/operator-password" ]]; then (umask 077; openssl rand -hex 24 > "$etc/operator-password"); fi
-as_panel() {
-    runuser -u parallax-panel -- /bin/sh -c 'set -a; . /etc/parallax-cp/panel.env; set +a; exec "$@"' sh "$base/venv/bin/python" "$release/manage.py" "$@"
-}
-as_panel migrate --noinput
-as_panel bootstrap_operator < "$etc/operator-password"
-ln -s "$release" "$base/.next-$$"
-mv -Tf "$base/.next-$$" "$base/current"
-install -m 0755 "$src/ops/parallax-cp" /usr/local/sbin/parallax-cp
-for unit in parallax-cp.service parallax-cp-ops.socket parallax-cp-ops@.service; do install -m 0644 "$src/ops/$unit" "/etc/systemd/system/$unit"; done
-if [[ -f "$etc/fresh-nginx" && -L /etc/nginx/sites-enabled/default && "$(readlink -f /etc/nginx/sites-enabled/default)" = /etc/nginx/sites-available/default ]]; then
-    unlink /etc/nginx/sites-enabled/default
+if [[ ! -e "$data/panel.sqlite3" ]]; then install -o parallax-panel -g parallax-panel -m 0600 /dev/null "$data/panel.sqlite3"; fi
+parts=(app artisan bootstrap composer.json composer.lock config database/migrations host ops panel public resources routes tools)
+version=$(cd "$src" && find "${parts[@]}" -type f ! -path '*/__pycache__/*' ! -name '*.pyc' ! -path 'bootstrap/cache/*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+release="$base/versions/$version"
+work=$(mktemp -d "$base/versions/install.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+if [[ ! -d "$release" ]]; then
+    chmod 0711 "$work"
+    install -d -m 0755 "$work/build"
+    tar -C "$src" --exclude='__pycache__' --exclude='*.pyc' --exclude='bootstrap/cache/*' -cf - "${parts[@]}" | tar --no-same-owner -xf - -C "$work/build"
+    install -d "$work/build/bootstrap/cache"
+    chown -R parallax-build:parallax-build "$work/build"
+    install -d -o parallax-build -g parallax-build -m 0700 /var/cache/parallax-cp-composer
+    runuser -u parallax-build -- env COMPOSER_HOME=/var/cache/parallax-cp-composer composer -d "$work/build" install \
+        --no-dev --no-interaction --no-scripts --no-plugins --prefer-dist --optimize-autoloader --no-progress
+    runuser -u parallax-build -- php "$work/build/artisan" package:discover --no-ansi
+    chown -R root:root "$work/build"
+    chmod -R u=rwX,go=rX "$work/build"
+    mv -T "$work/build" "$release"
+    chmod 0700 "$work"
 fi
-printf '%s\n' 'server { listen 127.0.0.1:8443 ssl default_server; ssl_reject_handshake on; }' > /etc/nginx/conf.d/00-parallax-preview.conf
-nginx -t
+python3 - "$data/panel.sqlite3" "$host/before-laravel.sqlite3" <<'PY'
+import os, sqlite3, sys, tempfile
+from pathlib import Path
+database, snapshot = map(Path, sys.argv[1:])
+with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as source:
+    tables = {row[0] for row in source.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if "auth_user" in tables and "pcp_operators" not in tables and not snapshot.exists():
+        with tempfile.NamedTemporaryFile(dir=snapshot.parent, delete=False) as scratch:
+            tmp = Path(scratch.name)
+        try:
+            with sqlite3.connect(tmp) as target:
+                source.backup(target)
+                if target.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+                    raise RuntimeError("The pre-upgrade database copy failed its integrity check.")
+            os.replace(tmp, snapshot)
+        finally:
+            tmp.unlink(missing_ok=True)
+PY
+as_panel() { runuser -u parallax-panel -- env PCP_ENV_FILE="$etc/dashboard.env" php "$release/artisan" "$@"; }
+as_panel migrate --force --no-interaction
+as_panel pcp:bootstrap-operator < "$etc/operator-password"
+as_panel view:cache
+
+install -m 0755 "$src/ops/parallax-cp" /usr/local/sbin/parallax-cp
+for unit in parallax-cp-ops.socket parallax-cp-ops@.service parallax-cp-backend-cert.service parallax-cp-backend-cert.timer; do
+    install -m 0644 "$src/ops/$unit" "/etc/systemd/system/$unit"
+done
 systemctl daemon-reload
-systemctl enable --now mysql php8.3-fpm nginx parallax-cp-ops.socket parallax-cp.service
+pool_config="$work/pool.conf"
+cp "$src/ops/dashboard-pool.conf" "$pool_config"
+if [[ -f "$etc/ingress.env" ]]; then
+    bash "$release/ops/backend-tls.sh"
+    . "$etc/ingress.env"
+    printf 'env[PCP_PUBLIC_HOST] = %s\nenv[PCP_GATEWAY] = %s\nenv[APP_URL] = https://%s\n' "$PCP_PUBLIC_HOST" "$PCP_GATEWAY" "$PCP_PUBLIC_HOST" >> "$pool_config"
+    sed -e "s/@HOST@/$PCP_PUBLIC_HOST/g" -e "s/@GUEST@/$PCP_GUEST_IP/g" -e "s/@GATEWAY@/$PCP_GATEWAY/g" "$src/ops/nginx/ingress.conf.in" > "$work/ingress.conf"
+fi
+previous=$(readlink -f "$base/current" || true)
+old_dashboard=false
+if [[ -f /etc/systemd/system/parallax-cp.service ]] && grep -q '/gunicorn ' /etc/systemd/system/parallax-cp.service && systemctl is-active --quiet parallax-cp.service; then
+    old_dashboard=true
+fi
+files=("$pool" "$ng/parallax-dashboard.conf" "$ng/parallax-dashboard-ingress.conf" "$ng/00-parallax-preview.conf")
+for i in "${!files[@]}"; do
+    path=${files[i]}
+    if [[ -f "$path" ]]; then
+        if [[ "$path" != "$ng/00-parallax-preview.conf" ]] && ! grep -Fq 'Managed by Parallax CP' "$path"; then echo "Unmanaged config $path." >&2; exit 1; fi
+        cp -p "$path" "$work/old-$i"
+    fi
+done
+rollback() {
+    trap - ERR
+    for i in "${!files[@]}"; do
+        if [[ -f "$work/old-$i" ]]; then cp -p "$work/old-$i" "${files[i]}"; else rm -f "${files[i]}"; fi
+    done
+    if [[ -n "$previous" && -d "$previous" ]]; then ln -sfnT "$previous" "$base/current"; fi
+    php-fpm8.3 -t && systemctl reload php8.3-fpm || true
+    nginx -t && systemctl reload nginx || true
+    if $old_dashboard; then systemctl enable --now parallax-cp.service || true; fi
+    exit 1
+}
+trap rollback ERR
+ln -s "$release" "$work/next"
+mv -Tf "$work/next" "$base/current"
+install -m 0644 "$pool_config" "$pool"
+install -m 0644 "$src/ops/nginx/loopback.conf" "$ng/parallax-dashboard.conf"
+if [[ -e "$work/ingress.conf" ]]; then install -m 0644 "$work/ingress.conf" "$ng/parallax-dashboard-ingress.conf"; else rm -f "$ng/parallax-dashboard-ingress.conf"; fi
+if [[ -f "$etc/fresh-nginx" && -L /etc/nginx/sites-enabled/default && "$(readlink -f /etc/nginx/sites-enabled/default)" = /etc/nginx/sites-available/default ]]; then unlink /etc/nginx/sites-enabled/default; fi
+printf '%s\n' 'server { listen 127.0.0.1:8443 ssl default_server; ssl_reject_handshake on; }' > "$ng/00-parallax-preview.conf"
+php-fpm8.3 -t
+nginx -t
+if $old_dashboard; then systemctl disable --now parallax-cp.service; fi
+systemctl enable --now mysql php8.3-fpm nginx parallax-cp-ops.socket
+systemctl reload php8.3-fpm
 systemctl reload nginx
-systemctl restart parallax-cp.service
-echo 'Parallax CP is on 127.0.0.1:8740. The operator password is in /etc/parallax-cp/operator-password.'
+for attempt in {1..15}; do
+    if curl -fsS --max-time 3 http://127.0.0.1:8740/login -o "$work/sign-in" && grep -Fq 'name="_token"' "$work/sign-in"; then break; fi
+    sleep 1
+done
+grep -Fq 'name="_token"' "$work/sign-in"
+if [[ -f "$etc/ingress.env" ]]; then systemctl enable --now parallax-cp-backend-cert.timer; fi
+trap - ERR
+echo 'Laravel operator sign-in is ready on 127.0.0.1:8740.'

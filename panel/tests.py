@@ -3,17 +3,12 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from unittest.mock import patch
-from django.contrib.auth import get_user_model
-from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, TestCase, SimpleTestCase
-from django.urls import reverse
-from .models import ImportBatch, Site
+from unittest import TestCase
 from .parachute import FORMAT, normalize
 from . import package
 
 
-class ParachuteTest(SimpleTestCase):
+class ParachuteTest(TestCase):
     def test_legacy_capture_returns_only_primary_domains(self):
         script = Path(__file__).resolve().parents[1] / "tools/cpanel-domains.sh"
         with tempfile.TemporaryDirectory() as temp:
@@ -171,102 +166,3 @@ class ParachuteTest(SimpleTestCase):
         ]:
             with self.subTest(kind=kind), self.assertRaises(ValueError):
                 normalize(raw, kind)
-
-
-class OperatorFlowTest(TestCase):
-    def setUp(self):
-        self.operator = get_user_model().objects.create_user(
-            "operator", password="test-password", is_staff=True
-        )
-
-    def test_review_apply_repeat_and_download(self):
-        self.assertEqual(self.client.get("/").status_code, 302)
-        self.client.force_login(self.operator)
-
-        def upload():
-            return self.client.post(
-                "/imports/",
-                {
-                    "kind": "plesk",
-                    "inventory": SimpleUploadedFile("sites.txt", b"site.example\n"),
-                },
-            )
-
-        preview = upload()
-        self.assertEqual(preview.status_code, 302)
-        self.assertFalse(Site.objects.exists())
-        batch = ImportBatch.objects.get()
-        self.assertEqual(upload().url, preview.url)
-        for _ in range(2):
-            self.client.post(reverse("apply", args=[batch.pk]))
-        self.assertEqual(Site.objects.count(), 1)
-        self.assertEqual(
-            self.client.get(reverse("download", args=[batch.pk])).json()["format"],
-            FORMAT,
-        )
-        self.assertContains(
-            self.client.get("/sites/site.example/"), "Prepare private site"
-        )
-
-    def test_operator_boundary_and_csrf(self):
-        normal = get_user_model().objects.create_user("reader", password="x")
-        self.client.force_login(normal)
-        self.assertEqual(self.client.get("/imports/").status_code, 403)
-        protected = Client(enforce_csrf_checks=True)
-        protected.force_login(self.operator)
-        self.assertEqual(protected.post("/imports/", {}).status_code, 403)
-
-    def test_site_checks_export_and_reimport_without_preparing_a_host(self):
-        self.client.force_login(self.operator)
-        preview = self.client.post(
-            "/imports/",
-            {
-                "kind": "plesk",
-                "inventory": SimpleUploadedFile(
-                    "sites.txt", b"one.example\ntwo.example\n"
-                ),
-            },
-        )
-        batch = ImportBatch.objects.get()
-        url = reverse("checklist", args=[batch.pk, "one.example"])
-        self.assertContains(self.client.get(url), "Migration checklist")
-        doc = self.client.get(reverse("download", args=[batch.pk])).json()
-        repeated = self.client.post(
-            "/imports/",
-            {
-                "kind": "parachute",
-                "inventory": SimpleUploadedFile("plan.json", json.dumps(doc).encode()),
-            },
-        )
-        self.assertEqual(repeated.url, preview.url)
-        self.client.post(url, {"verified": ["login", "jobs"]})
-        self.assertEqual(
-            self.client.post(url, {"verified": ["unknown_step"]}).status_code, 400
-        )
-        updated = self.client.get(reverse("download", args=[batch.pk])).json()
-        self.assertEqual(
-            [c["id"] for c in updated["sites"][0]["checklist"] if c["verified"]],
-            ["login", "jobs"],
-        )
-        self.assertFalse(any(c["verified"] for c in updated["sites"][1]["checklist"]))
-        self.assertFalse(Site.objects.exists())
-
-    @patch("panel.host.request_action")
-    def test_requested_runtime_cannot_be_silently_downgraded(self, action):
-        self.client.force_login(self.operator)
-        self.client.post(
-            "/imports/",
-            {
-                "kind": "forge",
-                "inventory": SimpleUploadedFile(
-                    "forge.json",
-                    b'{"sites":[{"name":"demo.example","php_version":"php84"}]}',
-                ),
-            },
-        )
-        self.client.post(reverse("apply", args=[ImportBatch.objects.get().pk]))
-        resp = self.client.post(
-            "/sites/demo.example/action/", {"operation": "prepare"}, follow=True
-        )
-        self.assertContains(resp, "different PHP version")
-        action.assert_not_called()

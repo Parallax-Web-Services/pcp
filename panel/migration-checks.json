@@ -1,0 +1,10 @@
+{
+  "runtime": "Confirm the document root, PHP version, extensions, aliases and redirects.",
+  "restore": "Restore the application, database and uploads on the private destination.",
+  "login": "Sign in, verify existing records and save a new record.",
+  "release": "Deploy a Git release and verify rollback with the saved data.",
+  "jobs": "Map scheduled jobs and verify each as the site's Unix user.",
+  "backup": "Restore a backup into a separate site and check its database and uploads.",
+  "https": "Verify public HTTPS and certificate renewal for the intended hostnames.",
+  "cutover": "Reconcile writes, confirm the return path and obtain cutover approval."
+}

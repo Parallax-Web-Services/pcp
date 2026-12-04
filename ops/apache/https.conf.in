@@ -1,0 +1,26 @@
+# Managed by Parallax CP for @HOST@
+<VirtualHost *:443>
+    ServerName @HOST@
+    SSLEngine on
+    SSLCertificateFile /etc/letsencrypt/live/@HOST@/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/@HOST@/privkey.pem
+    SSLProtocol all -SSLv3 -TLSv1 -TLSv1.1
+    SSLProxyEngine on
+    SSLProxyVerify require
+    SSLProxyCheckPeerName on
+    SSLProxyCheckPeerExpire on
+    SSLProxyCACertificateFile /var/lib/parallax-cp-edge/@HOST@/backend-ca.crt
+    ProxyRequests Off
+    ProxyPreserveHost On
+    ProxyAddHeaders Off
+    RequestHeader unset Forwarded
+    RequestHeader unset X-Forwarded-Host
+    RequestHeader unset X-Forwarded-Port
+    RequestHeader set X-Forwarded-For "expr=%{REMOTE_ADDR}"
+    RequestHeader set X-Forwarded-Proto "https"
+    Header always set Strict-Transport-Security "max-age=31536000"
+    ProxyPass / https://@GUEST@:8741/ connectiontimeout=5 timeout=105
+    ProxyPassReverse / https://@GUEST@:8741/
+    ErrorLog ${APACHE_LOG_DIR}/pcp-@HOST@-error.log
+    CustomLog ${APACHE_LOG_DIR}/pcp-@HOST@-access.log combined
+</VirtualHost>

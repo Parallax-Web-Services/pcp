@@ -43,15 +43,23 @@ ssh source-host 'sh -s' < tools/cpanel-domains.sh |
   python3 tools/parachute-manifest.py cpanel-domains - --output plan.json
 ```
 
-## Run the private panel
+## Run the Laravel dashboard
 
-On a dedicated Ubuntu 24.04 guest with current package indexes, run `sudo bash ops/install.sh` from this checkout. The installer configures Nginx, PHP 8.3-FPM, MySQL 8, local service accounts and systemd. The operator interface listens on guest loopback port 8740. From your workstation, forward it over SSH and open `http://127.0.0.1:8740/`.
+On a dedicated Ubuntu 24.04 guest with current package indexes, run `sudo bash ops/install.sh` from this checkout. Laravel 13 and Blade serve the dashboard under a dedicated PHP 8.3-FPM pool. Laravel owns sign-in, sessions, site management, and Parachute reviews. Python handles the portable inventory format, site packaging, and privileged host operations. The installer preserves the SQLite catalog and existing operator passwords when upgrading the original dashboard. The guest loopback listener is also available through SSH.
 
 ```sh
 ssh -N -L 127.0.0.1:8740:127.0.0.1:8740 your-server
 ```
 
-Sign in as `operator`. A guest administrator can read the generated password at `/etc/parallax-cp/operator-password`. Each prepared domain has its own Unix account, PHP pool, MySQL schema, session store and uploads directory. The application receives `PCP_DB_SOCKET`, `PCP_DB_USER`, `PCP_DB_NAME` and `PCP_UPLOADS` in its environment. MySQL authenticates the local Unix identity. The initial runtime supports PHP 8.3 with a `public`, `public_html` or `httpdocs` document root and a release containing regular files and directories.
+Sign in as `operator`. A guest administrator can read the generated password at `/etc/parallax-cp/operator-password`. Site lists, inventories, downloads and host actions require an active staff session. Sign-in is rate-limited. The HTTPS listener sets a secure, HTTP-only session cookie, and the framework protects form submissions against cross-site requests.
+
+Each prepared domain has its own Unix account, PHP pool, MySQL schema, session store and uploads directory. The application receives `PCP_DB_SOCKET`, `PCP_DB_USER`, `PCP_DB_NAME` and `PCP_UPLOADS` in its environment. MySQL authenticates the local Unix identity. The initial runtime supports PHP 8.3 with a `public`, `public_html` or `httpdocs` document root and a release containing regular files and directories.
+
+### Serve the operator dashboard through Apache
+
+On the installed guest, create a root-owned `/etc/parallax-cp/ingress.env` with `PCP_PUBLIC_HOST` (the dashboard FQDN), `PCP_GUEST_IP` (the guest's private IPv4 address) and `PCP_GATEWAY` (the proxy's private IPv4 address). Run the installer again. Nginx accepts TLS connections to private port 8741 from that gateway. A systemd timer renews the guest's backend certificate.
+
+On the Apache server, use the HTTP and HTTPS virtual-host templates in `ops/apache/`. Substitute the hostname for `@HOST@` and the private guest address for `@GUEST@`. Enable `rewrite`, `ssl`, `headers` and `proxy_http`. The HTTP virtual host serves ACME challenges from `/var/lib/parallax-cp-edge/HOST/acme`. Obtain a Certbot webroot certificate named for the public hostname, with an Apache reload deploy hook. Copy the guest's public `/etc/parallax-cp/backend/ca.crt` to the proxy at `/var/lib/parallax-cp-edge/HOST/backend-ca.crt`. The HTTPS virtual host verifies the guest's certificate before forwarding requests. Run `apachectl configtest` before a graceful reload, then check `certbot renew --dry-run --cert-name HOST`.
 
 ## Operate a site
 
@@ -67,7 +75,7 @@ Sign in as `operator`. A guest administrator can read the generated password at 
 | Forge server management | One managed Ubuntu guest, staff login, site isolation | Server onboarding, host health, team roles and an audit trail |
 | Forge applications and deployments | PHP 8.3, Git bundle deployment, immutable releases, atomic activation and rollback | Repository connectors, push-to-deploy, build hooks, environment secrets, deployment logs and additional runtimes |
 | Forge background work and operations | Site-scoped PHP timers, MySQL schemas, local backups and restored copies | Supervised queue workers, scheduled off-host backups, restore verification and alerts |
-| Domains and HTTPS | Private named previews, certificate rotation, inventory of source aliases | Public ingress, aliases and redirects, ACME issuance and unattended renewal |
+| Domains and HTTPS | Public HTTPS for the operator dashboard, verified TLS to the guest, private site previews, inventory of source aliases | Public ingress, aliases, redirects and ACME automation for hosted customer sites |
 | Selected cPanel and Plesk experiences | Domain directory, per-site overview, grouped hosting, releases, jobs and backups | Delegated account access and clearer per-site resource and log views |
 | Parachute migration | Three inventory adapters, per-site checklists, portable packages and private restore | Source-assisted file and database export, runtime and job discovery, final-delta reconciliation and cutover verification |
 
@@ -75,6 +83,6 @@ Forge's site and deployment workflows define the operational baseline. cPanel's 
 
 ## Verification
 
-For local tests, install `requirements.txt` in a Python 3.10+ virtual environment with SQLite support, then run `PCP_SECRET_KEY=local-test-only python manage.py test`.
+For local tests, install PHP 8.3+, Composer, and Python 3.10+ with SQLite. Run `composer install`, `python3 -m unittest panel.tests`, and `python3 -m unittest discover -s tests`. The HTTP tests boot a real Laravel process with temporary storage and a synthetic operator database. They exercise sign-in, password upgrade, role enforcement, rate limiting, CSRF, inventory import, export and logout.
 
 On an installed private guest, `sudo python3 examples/rehearse.py` creates synthetic `.test` sites. It exercises the signed-in panel, a PHP/MySQL invoice workflow, two Git commits, session-preserving rollback, a site-user timer, private TLS rotation, a separate backup restore and a portable Parachute package import. The receipt is saved at `/var/lib/parallax-cp-host/rehearsals/invoice.pcp.test/result.json`.

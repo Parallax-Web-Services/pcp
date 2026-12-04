@@ -42,23 +42,28 @@ class Operator:
         self.client = build_opener(HTTPCookieProcessor(self.cookies))
         self.get("/login/")
         secret = Path("/etc/parallax-cp/operator-password").read_text().strip()
-        self.post("/login/", {"username": "operator", "password": secret})
-        if not any(c.name == "sessionid" for c in self.cookies):
+        landed = self.post("/login", {"username": "operator", "password": secret})
+        if landed != "/" or not any(c.name == "pcp_session" for c in self.cookies):
             raise RuntimeError("Operator login failed.")
 
     def get(self, path):
         with self.client.open(BASE + path, timeout=15) as r:
-            return r.read()
+            return self.read_page(r)
 
-    def token(self):
-        return next(c.value for c in self.cookies if c.name == "csrftoken")
+    def read_page(self, response):
+        body = response.read()
+        match = re.search(rb'<meta name="csrf-token" content="([^"]+)"', body)
+        if match:
+            self.csrf = match.group(1).decode("ascii")
+        return body
 
     def post(self, path, fields):
-        fields = {**fields, "csrfmiddlewaretoken": self.token()}
+        fields = {**fields, "_token": self.csrf}
         q = Request(
             BASE + path, data=urlencode(fields).encode(), headers={"Origin": BASE}
         )
         with self.client.open(q, timeout=95) as r:
+            self.read_page(r)
             return urlparse(r.geturl()).path
 
     def preview(self, document):
@@ -73,12 +78,13 @@ class Operator:
             data=body,
             headers={
                 "Origin": BASE,
-                "X-CSRFToken": self.token(),
+                "X-CSRF-TOKEN": self.csrf,
                 "Content-Type": "multipart/form-data; boundary=" + boundary,
             },
         )
         with self.client.open(req, timeout=30) as response:
-            path = urlparse(response.geturl()).path
+            self.read_page(response)
+            path = urlparse(response.geturl()).path.rstrip("/") + "/"
         if not re.fullmatch(r"/imports/[0-9a-f-]{36}/", path):
             raise RuntimeError("Did not receive a Parachute review page.")
         return path
