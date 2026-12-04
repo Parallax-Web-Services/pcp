@@ -45,6 +45,12 @@ ssh source-host 'sh -s' < tools/cpanel-domains.sh |
 
 ## Run the Laravel dashboard
 
+Nucleus and NEBULA builds include the Parallax Control Panel application, Composer lockfile, Parachute tools and Ubuntu hosting installer inside the executable. On any Linux or WSL2 node, `nucleus pcp info` prints the bundled revision and digest. Run `nucleus pcp export pcp.tar.gz` to copy the source package to another machine. The same commands are available under `nebula pcp`.
+
+On a dedicated Ubuntu 24.04 guest with systemd, run `sudo nucleus pcp install` or `sudo nebula pcp install`. Both use the same installer, operator account and hosting catalog. Installation fetches Ubuntu packages through APT and Laravel dependencies through Composer. The default dashboard listens on guest loopback.
+
+To update the bundled revision, run `python3 distribution/bundle.py ../nucleus/internal/pcpbundle ../nebula/internal/pcpbundle` from a committed PCP checkout. Commit the generated Go source and archive in each consumer. Their regular source builds and release packages then carry the same PCP revision, including installations that copy only the executable.
+
 On a dedicated Ubuntu 24.04 guest with current package indexes, run `sudo bash ops/install.sh` from this checkout. Laravel 13 and Blade serve the dashboard under a dedicated PHP 8.3-FPM pool. Laravel owns sign-in, sessions, site management, and Parachute reviews. Python handles the portable inventory format, site packaging, and privileged host operations. The installer preserves the SQLite catalog and existing operator passwords when upgrading the original dashboard. The guest loopback listener is also available through SSH.
 
 ```sh

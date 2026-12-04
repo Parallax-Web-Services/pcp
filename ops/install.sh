@@ -4,6 +4,7 @@ set -Eeuo pipefail
 [[ $(id -u) = 0 ]] || { echo 'Run as root on the target guest.' >&2; exit 1; }
 . /etc/os-release
 [[ "$ID:$VERSION_ID" = ubuntu:24.04 ]] || { echo 'Ubuntu 24.04 is required.' >&2; exit 1; }
+[[ -d /run/systemd/system ]] || { echo 'PCP hosting requires a running systemd instance.' >&2; exit 1; }
 src=$(cd "$(dirname "$0")/.." && pwd -P)
 base=/opt/parallax-cp
 host=/var/lib/parallax-cp-host
