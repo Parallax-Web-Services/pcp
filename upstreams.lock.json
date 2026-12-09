@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "components": [
+    {
+      "name": "cipi-core",
+      "url": "https://github.com/cipi-sh/cipi.git",
+      "ref": "b0807fd8df9a7542e3a377735b153874a3e2931e",
+      "version": "5.28.1",
+      "path": "upstream/cipi-core",
+      "license": "MIT (upstream LICENSE)"
+    },
+    {
+      "name": "cipi-api",
+      "url": "https://github.com/cipi-sh/api.git",
+      "ref": "ea5fdc09e2c45b3eb5fb66a71545cf1cf01477fa",
+      "version": "1.56.0",
+      "path": "upstream/cipi-api",
+      "license": "MIT (upstream composer.json and README); standalone license notice not present at pin"
+    },
+    {
+      "name": "cipi-gui",
+      "url": "https://github.com/cipi-sh/gui.git",
+      "ref": "e70ce7a9ad3f9570f1842b23abd9b1bbacc580fa",
+      "version": "4.21.0",
+      "path": "upstream/cipi-gui",
+      "license": "MIT (upstream composer.json and README); standalone license notice not present at pin"
+    }
+  ]
+}

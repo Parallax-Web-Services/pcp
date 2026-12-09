@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "ingress": "aperture",
+  "profiles": {
+    "laravel-php": {
+      "brand": "PCP",
+      "engine": "Laravel PHP",
+      "origin": "php-fpm",
+      "healthPath": "/healthz",
+      "state": "integration",
+      "requirements": [
+        "isolated PHP-FPM worker",
+        "persistent storage",
+        "scoped database credentials",
+        "queue and scheduler supervision"
+      ]
+    },
+    "laravel-go": {
+      "brand": "PCP",
+      "engine": "Laravel Go",
+      "origin": "http",
+      "healthPath": "/healthz",
+      "state": "integration",
+      "requirements": [
+        "isolated loopback HTTP worker",
+        "persistent storage and scoped data services",
+        "health-verified release switch"
+      ]
+    },
+    "laravel-rust": {
+      "brand": "PCP",
+      "engine": "Laravel Rust",
+      "origin": "http",
+      "healthPath": "/healthz",
+      "state": "integration",
+      "requirements": [
+        "isolated loopback HTTP worker",
+        "persistent storage and scoped data services",
+        "health-verified release switch"
+      ]
+    },
+    "static": {
+      "brand": "PCP",
+      "engine": "Static release",
+      "origin": "http",
+      "healthPath": "/index.html",
+      "state": "integration",
+      "requirements": [
+        "aperture-static worker for an immutable public directory"
+      ]
+    },
+    "wordpress": {
+      "brand": "WP Hyperdrive",
+      "engine": "WordPress",
+      "origin": "php-fpm",
+      "state": "blocked-native-origin",
+      "requirements": [
+        "native PHP execution and rewrite parity without Apache/Nginx",
+        "persistent wp-content/uploads and verified backup/restore",
+        "tenant-scoped database",
+        "plugin/theme updates",
+        "publishing and media verification"
+      ]
+    },
+    "magento": {
+      "brand": "Lambogento",
+      "engine": "Magento Open Source",
+      "origin": "php-fpm",
+      "state": "blocked-native-origin",
+      "requirements": [
+        "native PHP execution and Magento pub/ routing without Apache/Nginx",
+        "persistent media and verified backup/restore",
+        "scoped database, supported search and cache",
+        "cron, indexers and consumers",
+        "checkout, order and payment verification"
+      ]
+    }
+  }
+}

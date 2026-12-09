@@ -1,0 +1,71 @@
+#!/usr/bin/env php
+<?php
+declare(strict_types=1);
+
+// Read-only operator utility. Emits a proposed Aperture backend and literal
+// CLI argument arrays; does not create workers, alter host state, or run shell.
+$catalog = json_decode(file_get_contents(__DIR__.'/../config/hosting-profiles.json'), true, 512, JSON_THROW_ON_ERROR);
+function fail(string $message): never {
+    fwrite(STDERR, $message.PHP_EOL);
+    exit(2);
+}
+function emit(array $data): void {
+    echo json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR).PHP_EOL;
+}
+$args = array_slice($argv, 1);
+if ($args === ['profiles']) {
+    emit($catalog);
+    exit(0);
+}
+if (count($args) !== 5 || $args[0] !== 'plan') {
+    fail('Usage: pcp profiles | pcp plan PROFILE SITE HOSTNAME ORIGIN');
+}
+[, $profileId, $site, $hostname, $origin] = $args;
+$profile = $catalog['profiles'][$profileId] ?? null;
+if ($profile === null) {
+    fail('Unknown hosting profile.');
+}
+if (!preg_match('/^[a-z][a-z0-9-]{0,47}$/D', $site)) {
+    fail('Site ID must start with a lowercase letter and contain at most 48 ASCII letters, digits or hyphens.');
+}
+$hostname = strtolower(rtrim($hostname, '.'));
+if (strlen($hostname) > 253 || !str_contains($hostname, '.') || filter_var($hostname, FILTER_VALIDATE_IP) !== false || !filter_var($hostname, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
+    fail('Use an exact DNS hostname; wildcard and IP registrations are not supported.');
+}
+if ($profile['state'] !== 'integration') {
+    emit(['status'=>'blocked', 'profile'=>$profileId, 'brand'=>$profile['brand'], 'site'=>$site, 'hostname'=>$hostname, 'requirements'=>$profile['requirements']]);
+    exit(3);
+}
+$backend = ['name'=>$site.'-1', 'site'=>$site, 'health_path'=>$profile['healthPath']];
+if ($profile['origin'] === 'php-fpm') {
+    // Explicit private absolute socket path; refuse whitespace, dot segments
+    // and untrusted interpolations. This is an operator-supplied path, not a
+    // permission check or proof that the socket exists.
+    if (!preg_match('~^/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*[.]sock$~D', $origin)) {
+        fail('Expected an absolute private PHP-FPM .sock path.');
+    }
+    $backend['php_fpm_socket'] = $origin;
+} else {
+    if (!preg_match('/^127[.]0[.]0[.]1:([1-9][0-9]{0,4})$/D', $origin, $m) || (int)$m[1] > 65535) {
+        fail('Expected an IPv4 loopback HTTP origin with a valid port.');
+    }
+    $backend['address'] = $origin;
+    $backend['application_host'] = $hostname;
+}
+emit([
+    'status'=>'plan-only',
+    'profile'=>$profileId,
+    'brand'=>$profile['brand'],
+    'site'=>$site,
+    'hostname'=>$hostname,
+    'backend_fragment'=>$backend,
+    'park_argv'=>['aperture','vhost:add',$hostname],
+    'bind_argv'=>['aperture','vhost:bind',$hostname,'--site',$site],
+    'requirements'=>$profile['requirements'],
+    'operator_preconditions'=>[
+        'Prepare an isolated worker and verify its actual readiness.',
+        'Merge the fragment into an operator-owned pool; validate configuration without replacing unrelated backends.',
+        'Use the same registry, pool and loopback administration listener as the gateway.',
+        'Bind only after readiness. DNS and public TLS require separate authorization and validation.'
+    ]
+]);

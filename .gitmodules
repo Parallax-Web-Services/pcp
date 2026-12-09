@@ -1,0 +1,9 @@
+[submodule "upstream/cipi-core"]
+	path = upstream/cipi-core
+	url = https://github.com/cipi-sh/cipi.git
+[submodule "upstream/cipi-api"]
+	path = upstream/cipi-api
+	url = https://github.com/cipi-sh/api.git
+[submodule "upstream/cipi-gui"]
+	path = upstream/cipi-gui
+	url = https://github.com/cipi-sh/gui.git
