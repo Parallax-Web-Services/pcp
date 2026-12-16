@@ -8,6 +8,7 @@
   <section class="card padded">
     <h2>Hosting</h2>
     <dl class="facts">
+      @if(auth()->user()->is_staff)
       <dt>Source</dt><dd>
         @if($site?->batch)
           <a href="{{ route('imports.checklist', [$site->batch, $domain]) }}">{{ $site->batch->document['source'] }} checklist</a>
@@ -17,12 +18,13 @@
           {{ $state['migration']['platform'] }} · {{ $state['migration']['source'] }}
         @else Local @endif
       </dd>
+      @endif
       <dt>Domain aliases</dt><dd>{{ implode(', ', $site?->aliases ?? []) ?: '—' }}</dd>
       <dt>Requested PHP</dt><dd>{{ $site?->requested_php ?: 'Unspecified' }}</dd>
       @if($state)
         <dt>Installed runtime</dt><dd>PHP {{ $state['php'] }}</dd>
         <dt>Document root</dt><dd class="mono">{{ $state['webroot'] }}/</dd>
-        <dt>Site user / database</dt><dd class="mono">{{ $state['user'] }}</dd>
+        @if(auth()->user()->is_staff)<dt>Site user / database</dt><dd class="mono">{{ $state['user'] }}</dd>@endif
         <dt>Preview certificate expires</dt><dd>{{ $state['certificate_expires'] }}</dd>
       @endif
     </dl>
@@ -43,9 +45,9 @@
     @else
       <p class="muted">No backups recorded for this site.</p>
     @endif
-    @if($state['migration'] ?? false)
+    @if(auth()->user()->is_staff && ($state['migration'] ?? false))
       <p class="hint">Imported from a Parachute site package.</p>
-    @elseif($state['restored_from'] ?? false)
+    @elseif(auth()->user()->is_staff && ($state['restored_from'] ?? false))
       <p class="hint">Restored from <code>{{ $state['restored_from'] }}</code>.</p>
     @endif
   </section>
@@ -75,7 +77,7 @@
   @else
     <p class="empty">No release deployed.</p>
   @endif
-  @if($state)<p class="foot">Deploy a Git bundle on the hosting server with <code>sudo parallax-cp deploy {{ $domain }} SITE.bundle COMMIT</code>.</p>@endif
+  @if($state && auth()->user()->is_staff)<p class="foot">Deploy a Git bundle on the hosting server with <code>sudo parallax-cp deploy {{ $domain }} SITE.bundle COMMIT</code>.</p>@endif
 </section>
 @if($state['active'] ?? false)
   @include('schedules')

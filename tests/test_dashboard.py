@@ -182,6 +182,135 @@ class DashboardTest(unittest.TestCase):
         )
         return browser
 
+    def enroll_client(self, operator, username, hosting=None, builders=None):
+        status, path, body = operator.post(
+            "/clients", username=username, name=username.title(),
+            **{"hosting[]": hosting or [], "builders[]": builders or [], "is_staff": "1"},
+        )
+        self.assertEqual(status, 200)
+        self.assertRegex(path, r"^/clients/\d+$")
+        secret = re.search(rb'id="temporary-password">([^<]+)', body)
+        self.assertIsNotNone(secret)
+        self.assertNotIn(b'id="temporary-password"', operator.request(path)[2])
+        browser = Browser(self.base)
+        browser.request("/login")
+        result = browser.post("/login", username=username, password=secret[1].decode())
+        self.assertEqual(result[1], "/account/password")
+        self.assertEqual(browser.request("/")[1], "/account/password")
+        password = secrets.token_hex(15)
+        self.assertEqual(browser.post("/account/password", password=password, password_confirmation=password)[1], "/")
+        return browser, path, password
+
+    def test_client_hosting_and_lifecycle(self):
+        op = self.sign_in()
+        for domain in ["alpha.example", "beta.example"]:
+            self.assertEqual(op.post("/sites", domain=domain)[1], "/sites/" + domain)
+        self.assertEqual(op.request("/clients/create")[0], 200)
+        op.post("/clients", username="badgrant", name="No", **{"hosting[]": ["unknown.example"]})
+        with sqlite3.connect(self.db) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM pcp_clients").fetchone()[0], 0)
+        alice, path, password = self.enroll_client(op, "alice", ["alpha.example"])
+        bob, _, _ = self.enroll_client(op, "bob", ["beta.example"])
+        for client, own, other in [(alice, "alpha.example", "beta.example"), (bob, "beta.example", "alpha.example")]:
+            body = client.request("/")[2]
+            self.assertIn(own.encode(), body)
+            self.assertNotIn(other.encode(), body)
+            self.assertNotIn(b"Import sites", body)
+            self.assertIn(b"Prepare private site", client.request("/sites/" + own)[2])
+            self.assertEqual(client.request("/sites/" + other)[0], 404)
+            self.assertEqual(client.post("/sites/" + other + "/action", operation="prepare")[0], 404)
+            self.assertEqual(client.post("/sites/" + other + "/native", key="invalid")[0], 404)
+            for route in ["/clients", "/clients/create", "/imports", "/hosting-plan", "/sites/create", "/transfers/new"]:
+                self.assertEqual(client.request(route)[0], 403, route)
+            self.assertEqual(client.post("/sites", domain="blocked.example")[0], 403)
+            self.assertEqual(client.post(path + "/reset")[0], 403)
+        # Only an authorized site action should reach the host socket.
+        packets = []
+        with socket.socket(socket.AF_UNIX) as server:
+            server.bind(str(self.work / "ops.sock"))
+            server.listen()
+            server.settimeout(5)
+
+            def handle():
+                conn, _ = server.accept()
+                with conn:
+                    packets.append(json.loads(conn.recv(4096)))
+                    conn.sendall(b'{"ok":true}\n')
+
+            worker = Thread(target=handle, daemon=True)
+            worker.start()
+            self.assertEqual(bob.post("/sites/alpha.example/action", operation="prepare")[0], 404)
+            reply = alice.post("/sites/alpha.example/action", operation="prepare", webroot="public", domain="beta.example")
+            worker.join(timeout=5)
+            self.assertEqual(packets, [{"action": "prepare", "domain": "alpha.example", "webroot": "public"}])
+            self.assertIn(b"The host confirmed the operation", reply[2])
+        self.assertEqual(op.post(path, _method="PUT", name="Alice")[0], 200)
+        self.assertEqual(alice.request("/sites/alpha.example")[0], 404)
+        self.assertIn(b"No sites assigned", alice.request("/")[2])
+        op.post(path + "/status", active=0)
+        op.post(path + "/status", active=1)
+        self.assertEqual(alice.request("/")[0], 403)
+        alice.request("/login")
+        self.assertEqual(alice.post("/login", username="alice", password=password)[1], "/")
+        self.assertIn(b'id="temporary-password"', op.post(path + "/reset")[2])
+        self.assertEqual(alice.request("/")[0], 403)
+        alice.request("/login")
+        self.assertEqual(alice.post("/login", username="alice", password=password)[1], "/login")
+        self.assertEqual(bob.request("/sites/beta.example")[0], 200)
+
+    def test_expired_client_setup(self):
+        op = self.sign_in()
+        reply = op.post("/clients", username="pending", name="Pending")
+        temporary = re.search(rb'id="temporary-password">([^<]+)', reply[2])[1].decode()
+        with sqlite3.connect(self.db) as db:
+            db.execute("UPDATE pcp_clients SET temporary_until='2000-01-01 00:00:00'")
+        new = Browser(self.base)
+        new.request("/login")
+        self.assertEqual(new.post("/login", username="pending", password=temporary)[1], "/login")
+        self.assertIn(b"Expired", op.request("/clients")[2])
+
+    def test_client_infinity_permissions(self):
+        root = ROOT.parent / "fellowship"
+        if not (root / "public/build/manifest.json").is_file():
+            self.skipTest("Requires the built Fellowship checkout.")
+        (self.work / "database").mkdir()
+        (self.work / "database/database.sqlite").touch()
+        env = {**self.env, "PCP_INFINITY_ROOT": str(root), "PCP_INFINITY_DATA": str(self.work),
+               "PCP_INFINITY_OPERATOR": "operator", "PCP_INFINITY_TEAM": "nexus:42",
+               "PCP_INFINITY_PUBLIC_URL": "https://example.test"}
+        subprocess.run(["php", "artisan", "migrate", "--force", "--database=infinity", "--realpath",
+                        "--path=" + str(root / "modules/infinity/database/migrations")],
+                       env=env, cwd=ROOT, check=True, capture_output=True)
+        self.start_dashboard(env)
+        op = self.sign_in()
+        prefix = "/infinity/studio"
+        def create(name):
+            return json.loads(op.post(prefix, name=name, team="nexus:42")[2])["slug"]
+        own, other = create("Elm Church"), create("Private Church")
+        grant = "nexus:42/fellowship/1/" + own
+        client, path, _ = self.enroll_client(op, "publisher", builders=[grant])
+        self.assertNotIn(other.encode(), client.request("/infinity")[2])
+        own_path = prefix + "/" + own
+        content = client.request(own_path)[2]
+        self.assertIn(b"Elm Church", content)
+        self.assertNotIn(other.encode(), content)
+        self.assertNotIn(b"Private Church", content)
+        self.assertEqual(client.post(prefix, name="Another", team="nexus:42")[0], 403)
+        self.assertEqual(client.request(prefix + "?new=1")[0], 403)
+        for suffix in ["", "/preview", "/preview/assets/church.css", "/preview/media/941d0353-407a-468c-9034-ce835da34d2c"]:
+            self.assertEqual(client.request(prefix + "/" + other + suffix)[0], 404)
+        for suffix in ["/publish", "/restore", "/images"]:
+            self.assertEqual(client.post(prefix + "/" + other + suffix, version="1")[0], 404)
+        self.assertEqual(client.post(prefix + "/" + other, _method="PUT")[0], 404)
+        self.assertEqual(client.request(own_path + "/preview")[0], 200)
+        self.assertEqual(client.post(own_path + "/publish", version="1")[0], 200)
+        self.assertIn(b"Elm Church", client.request("/infinity/sites/" + own)[2])
+        self.assertEqual(op.post(prefix + "/" + other + "/publish", version="1")[0], 200)
+        self.assertEqual(client.request("/infinity/sites/" + other)[0], 404)
+        self.assertEqual(op.post(path, _method="PUT", name="Publisher")[0], 200)
+        self.assertEqual(client.request(own_path)[0], 403)
+        self.assertEqual(client.post(own_path + "/publish", version="1")[0], 403)
+
     def test_inventory_review_and_site_compatibility(self):
         browser = self.sign_in()
         boundary = "pcp-fixture"

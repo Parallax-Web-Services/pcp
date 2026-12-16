@@ -18,14 +18,21 @@
     <span class="wordmark">PCP<small>by <b>Parallax</b></small></span>
   </a>
   @auth
+   @if(auth()->user()->is_staff || !auth()->user()->client->temporary_until)
     <nav aria-label="Main navigation">
       <a href="{{ route('sites.index') }}" @if(request()->routeIs('sites.*')) aria-current="page" @endif>Sites</a>
       @if(app(\App\Services\InfinityWorkspace::class)->allowed())
         <a href="{{ route('infinity.index') }}" @if(request()->routeIs('infinity.*')) aria-current="page" @endif>Infinity Builder</a>
       @endif
-      <a href="{{ route('imports.index') }}" @if(request()->routeIs('imports.*','transfers.*')) aria-current="page" @endif>Parachute imports</a>
-      <a href="{{ route('hosting-plan.show') }}" @if(request()->routeIs('hosting-plan.*')) aria-current="page" @endif>Aperture plan</a>
+      @if(auth()->user()->is_staff)
+        <a href="{{ route('clients.index') }}" @if(request()->routeIs('clients.*')) aria-current="page" @endif>Clients</a>
+        <a href="{{ route('imports.index') }}" @if(request()->routeIs('imports.*','transfers.*')) aria-current="page" @endif>Parachute imports</a>
+        <a href="{{ route('hosting-plan.show') }}" @if(request()->routeIs('hosting-plan.*')) aria-current="page" @endif>Aperture plan</a>
+      @else
+        <a href="{{ route('password.edit') }}" @if(request()->routeIs('password.*')) aria-current="page" @endif>My account</a>
+      @endif
     </nav>
+   @endif
     <div class="account">
       <span>{{ auth()->user()->username }}</span>
       <form action="{{ route('logout') }}" method="post">@csrf <button class="quiet">Sign out</button></form>

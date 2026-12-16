@@ -3,7 +3,9 @@
 @section('body')
 <div class="heading">
   <h1>Infinity Builder</h1>
-  <a class="button primary" href="{{ route('infinity.studio', ['new' => 1]) }}">+ New {{ $edition }} site</a>
+  @if(auth()->user()->is_staff)
+    <a class="button primary" href="{{ route('infinity.studio', ['new' => 1]) }}">+ New {{ $edition }} site</a>
+  @endif
 </div>
 <section class="builder-list" aria-label="Builder sites">
   @forelse($sites as $slug => $site)
@@ -31,13 +33,17 @@
       <footer>
         <a class="button primary" href="{{ route('infinity.studio', $slug) }}">Edit site</a>
         <a class="button" href="{{ route('infinity.preview', $slug) }}" target="_blank" rel="noopener">Preview</a>
-        @unless(isset($link['hosting']))
+        @if(auth()->user()->is_staff && !isset($link['hosting']))
           <a class="button" href="{{ route('sites.create', ['draft' => $slug]) }}">Add to Sites</a>
-        @endunless
+        @endif
       </footer>
     </article>
   @empty
-    <div class="card empty"><h2>Build your first site</h2><p>Create a {{ $edition }} site to start a private draft.</p></div>
+    @if(auth()->user()->is_staff)
+      <div class="card empty"><h2>Build your first site</h2><p>Create a {{ $edition }} site to start a private draft.</p></div>
+    @else
+      <div class="card empty"><h2>No builder sites assigned</h2></div>
+    @endif
   @endforelse
 </section>
 @endsection

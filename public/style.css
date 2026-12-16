@@ -331,3 +331,48 @@ details summary { cursor: pointer; font-weight: 650; }
   .site-tools .search { flex-basis:100%; min-width:0; }
   .site-tools .search input { min-width:0; }
 }
+
+/* Client accounts */
+.client-grid { display:grid; grid-template-columns:minmax(260px, .78fr) minmax(0, 1.35fr); align-items:start; gap:22px; }
+.client-profile input,.client-password input { width:100%; min-width:0; }
+.client-profile input[readonly] { color:var(--muted); }
+.client-profile p.hint:last-child { margin-top:24px; padding-top:18px; border-top:1px solid var(--line); }
+.client-section { min-width:0; padding:0; margin:24px 26px; border:0; }
+.client-section legend { font-weight:700; font-size:1.06rem; padding:0; }
+.client-section .hint { margin:5px 0 14px; }
+.client-options { display:grid; gap:7px; max-height:260px; overflow:auto; padding:4px; margin:-4px; }
+.client-choice { display:flex; gap:12px; align-items:center; padding:12px 15px; border:1px solid var(--line); border-radius:10px; cursor:pointer; background:#0f0e18; font-weight:600; font-size:14px; }
+.client-choice:hover { border-color:var(--edge); }
+.client-choice:has(:checked) { background:#2a1d405e; border-color:#9962ce; }
+.client-choice input { width:17px; min-width:17px; height:17px; padding:0; margin:0; accent-color:var(--purple); }
+.client-choice small { display:block; font-size:13px; margin-top:2px; color:var(--muted); font-weight:400; }
+.client-choice span,.client-secret dd,.client-directory td,.client-password h2 { overflow-wrap:anywhere; }
+.client-actions { display:flex; flex-wrap:wrap; gap:10px; align-items:center; border-top:1px solid var(--line); padding:20px 26px; }
+.client-empty { padding:clamp(36px,6vw,75px) 20px; text-align:center; }
+.client-empty svg { color:var(--purple); margin-bottom:14px; }
+.client-empty p { max-width:50ch; margin:10px auto 20px; }
+.client-empty a { font-weight:650; }
+.client-secret { border-color:#67508d; }
+.client-secret code { user-select:all; color:var(--link); font-size:1rem; }
+.client-secret p,.client-access p { color:var(--muted); margin:8px 0 12px; }
+.client-access > div { display:flex; gap:20px; flex-wrap:wrap; justify-content:space-between; }
+.client-access details { border-top:1px solid var(--line); padding-top:17px; margin-top:17px; }
+.client-password { max-width:510px; margin:0 auto; }
+.client-password button { margin-top:22px; }
+.account span { max-width:14ch; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+@media(max-width:1140px){
+  .nav-inner { flex-wrap:wrap; gap:6px 12px; padding-block:12px; }
+  .bar nav { order:3; width:100%; min-height:38px; flex-wrap:wrap; gap:9px 20px; }
+  .bar nav a { font-size:13px; }
+}
+@media(max-width:800px){
+  .client-grid { grid-template-columns:minmax(0,1fr); gap:0; }
+  .client-section { margin:18px; }
+  .client-actions { padding:18px; }
+}
+@media(max-width:560px){
+  .bar nav:has(a[href$="/infinity"]) { display:flex; gap:5px 17px; }
+  .account span { max-width:10ch; }
+  .client-directory td span { min-width:0; }
+}
+@media(max-width:380px){ .account span { display:none; } }

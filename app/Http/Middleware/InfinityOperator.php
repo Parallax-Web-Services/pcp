@@ -10,11 +10,24 @@ class InfinityOperator
 {
     public function handle(Request $request, Closure $next)
     {
-        abort_unless(app(InfinityWorkspace::class)->allowed(), 403);
-        $request->attributes->set('identity', [
-            'user' => $request->user()->username,
-            'teams' => [config('infinity.team') => ['role' => 'admin', 'name' => 'Parallax Control Panel']],
-        ]);
+        $workspace = app(InfinityWorkspace::class);
+        abort_unless($workspace->allowed(), 403);
+        $user = $request->user();
+        $identity = [
+            'user' => $user->username,
+            'teams' => [config('infinity.team') => [
+                'role' => $user->is_staff ? 'admin' : 'publisher',
+                'name' => $user->is_staff ? 'Parallax Control Panel' : $user->client->name,
+            ]],
+        ];
+        if (! $user->is_staff) {
+            abort_if($request->routeIs('infinity.create') || $request->boolean('new'), 403);
+            $sites = $workspace->sites();
+            $slug = $request->route('site');
+            abort_if($slug !== null && ! $sites->has($slug), 404);
+            $identity['siteIds'] = $sites->pluck('id')->all();
+        }
+        $request->attributes->set('identity', $identity);
         if ($request->routeIs('infinity.preview', 'infinity.release')) {
             $request->attributes->set('preview_nonce', base64_encode(random_bytes(20)));
         }

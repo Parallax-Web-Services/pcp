@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AddSiteController;
+use App\Http\Controllers\ClientController;
 use App\Http\Controllers\HostingPlanController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\SessionController;
@@ -13,8 +14,20 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [SessionController::class, 'store'])->middleware('throttle:login');
 });
 
-Route::middleware(['auth', 'operator'])->group(function () {
+Route::middleware(['auth', \App\Http\Middleware\PanelAccount::class])->group(function () {
+    Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
+    Route::get('/account/password', [SessionController::class, 'editPassword'])->name('password.edit');
+    Route::post('/account/password', [SessionController::class, 'updatePassword'])->middleware('throttle:10,1')->name('password.update');
     Route::get('/', [SiteController::class, 'index'])->name('sites.index');
+    Route::middleware('operator')->group(function () {
+        Route::get('/sites/create', [AddSiteController::class, 'create'])->name('sites.create');
+        Route::post('/sites', [AddSiteController::class, 'store'])->name('sites.store');
+    });
+    Route::middleware(\App\Http\Middleware\AssignedSite::class)->group(function () {
+        Route::get('/sites/{domain}', [SiteController::class, 'show'])->name('sites.show');
+        Route::post('/sites/{domain}/action', [SiteController::class, 'action'])->name('sites.action');
+        Route::post('/sites/{domain}/native', [SiteController::class, 'activateNative'])->name('sites.native.activate');
+    });
     if (config('infinity.enabled')) {
         Route::middleware(\App\Http\Middleware\InfinityOperator::class)->prefix('infinity')->name('infinity.')->group(function () {
             Route::get('/', [\App\Http\Controllers\InfinityController::class, 'index'])->name('index');
@@ -29,13 +42,20 @@ Route::middleware(['auth', 'operator'])->group(function () {
                 ->group(config('infinity.root').'/modules/infinity/routes/studio.php');
         });
     }
+});
+
+Route::middleware(['auth', \App\Http\Middleware\PanelAccount::class, 'operator'])->group(function () {
+    Route::prefix('clients')->name('clients.')->controller(ClientController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{client}', 'edit')->name('edit');
+        Route::put('/{client}', 'update')->name('update');
+        Route::post('/{client}/status', 'status')->name('status');
+        Route::post('/{client}/reset', 'reset')->name('reset');
+    });
     Route::get('/hosting-plan', [HostingPlanController::class, 'show'])->name('hosting-plan.show');
     Route::post('/hosting-plan', [HostingPlanController::class, 'preview'])->name('hosting-plan.preview');
-    Route::get('/sites/create', [AddSiteController::class, 'create'])->name('sites.create');
-    Route::post('/sites', [AddSiteController::class, 'store'])->name('sites.store');
-    Route::get('/sites/{domain}', [SiteController::class, 'show'])->name('sites.show');
-    Route::post('/sites/{domain}/action', [SiteController::class, 'action'])->name('sites.action');
-    Route::post('/sites/{domain}/native', [SiteController::class, 'activateNative'])->name('sites.native.activate');
     Route::get('/imports', [ImportController::class, 'index'])->name('imports.index');
     Route::post('/imports', [ImportController::class, 'store'])->name('imports.store');
     Route::get('/imports/toolkit.zip', [ImportController::class, 'toolkit'])->name('imports.toolkit');
@@ -54,5 +74,4 @@ Route::middleware(['auth', 'operator'])->group(function () {
         Route::get('/sites/{domain}', [ImportController::class, 'checklist'])->name('imports.checklist');
         Route::post('/sites/{domain}', [ImportController::class, 'saveChecklist'])->name('imports.checklist.save');
     });
-    Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
 });

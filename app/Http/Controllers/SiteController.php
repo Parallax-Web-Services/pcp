@@ -16,11 +16,16 @@ class SiteController
 
     public function index(Request $request, InfinityWorkspace $workspace)
     {
-        $catalogue = Site::with('batch')->get()->keyBy('domain');
+        $user = $request->user();
+        $grants = $user->is_staff ? null : $user->client->hosting;
+        $catalogue = ($user->is_staff ? Site::with('batch') : Site::whereIn('domain', $grants))->get()->keyBy('domain');
         $nativeMode = $this->native->enabled();
         $hostError = null;
         try {
-            $hostDomains = $nativeMode ? $this->native->domains($request->user()->id) : $this->host->domains();
+            $hostDomains = $grants === [] ? [] : ($nativeMode ? $this->native->domains($user->id) : $this->host->domains());
+            if ($grants !== null) {
+                $hostDomains = array_intersect($hostDomains, $grants);
+            }
         } catch (DomainException $error) {
             $hostError = $error->getMessage();
             $hostDomains = [];
@@ -43,7 +48,9 @@ class SiteController
             $state = $nativeMode ? null : $this->host->receipt($domain);
             $rows[] = [
                 'domain' => $domain, 'state' => $state, 'builder' => $builder,
-                'source' => $site?->batch?->document['source'] ?? ($site ? 'Added in PCP' : ($state['migration']['platform'] ?? 'Local')),
+                'source' => $user->is_staff
+                    ? ($site?->batch?->document['source'] ?? ($site ? 'Added in PCP' : ($state['migration']['platform'] ?? 'Local')))
+                    : 'Managed hosting',
                 'php' => $site?->requested_php,
                 'configured' => isset($configured[$domain]),
             ];
@@ -63,7 +70,7 @@ class SiteController
     private function lookup(string $domain): array
     {
         $domain = $this->host->domain($domain);
-        $site = Site::with('batch')->find($domain);
+        $site = Site::find($domain);
         $state = $this->host->receipt($domain);
         abort_unless($site || $state, 404);
 
@@ -118,7 +125,7 @@ class SiteController
     private function showNative(Request $request, string $domain)
     {
         $domain = $this->host->domain($domain);
-        $site = Site::with('batch')->find($domain);
+        $site = Site::find($domain);
         $route = null;
         $hostError = null;
         $key = null;

@@ -37,6 +37,16 @@ The named active staff login has administrator access to one configured workspac
 
 Exact primary names and aliases connect a project to Sites and Parachute. For example, OCF's source inventory lists the .com host while its proposed canonical address uses .org. Both open one draft. If a source row matches multiple projects, PCP leaves it unlinked. An unhosted project appears as **Builder only**. A pending source review stays pending.
 
+## Client accounts
+
+As an operator, open **Clients → Add client**. Set the display name and username, then select the hosting domains and Infinity projects independently. The first screen after creation shows a temporary password once. Hand it to the client privately. They have 48 hours to sign in at the usual PCP login and choose a password of at least 12 characters. PCP does not send an email.
+
+Hosting access covers the selected site's hosting controls, including preparation, release activation and PHP jobs where supported. Infinity access includes editing, media, previews, release history, restore and publishing for each selected project. Clients cannot create sites, manage accounts, run imports or view the server plan. Selecting a domain never grants a project by alias. A builder-only project can be assigned before it has hosting.
+
+Open the client again to change assignments, disable or enable the login, or issue a replacement temporary password. Changes apply on the next request. Disabling or resetting invalidates existing sessions. Disabling preserves the assignments.
+
+Deploy the updated Infinity studio module with its site filter before enabling client access in PCP. Run the PCP migrations against the panel catalog. Client permissions are stored there. Authentication records imported from the pilot without a client profile still require staff access.
+
 **Save draft** writes to the shared Infinity store. **Publish** selects an Infinity release and can affect domains already served by that application. The builder never queues a migration, switches a PCP host release, binds an Aperture route or changes DNS. Back up the Infinity database, media and private kits together.
 
 ## Verify

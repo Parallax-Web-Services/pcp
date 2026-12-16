@@ -16,8 +16,12 @@ class InfinityWorkspace
 
     public function allowed(): bool
     {
-        if (! config('infinity.enabled') || ! auth()->check()
-            || auth()->user()->username !== config('infinity.operator')) {
+        $user = auth()->user();
+        if (! config('infinity.enabled') || ! $user?->is_active || ! config('infinity.operator')) {
+            return false;
+        }
+        if ($user->is_staff ? $user->username !== config('infinity.operator')
+            : (! $user->client?->builders || $user->client->temporary_until)) {
             return false;
         }
         $team = config('infinity.team');
@@ -43,14 +47,19 @@ class InfinityWorkspace
             ->leftJoin('infinity_domains as d', 's.id', '=', 'd.site_id')
             ->where('s.team', config('infinity.team'))->where('s.edition', app(Edition::class)->id())
             ->orderBy('s.name')->orderByDesc('d.canonical')->orderBy('d.host')
-            ->get(['s.name', 's.slug', 's.version', 's.published_version', 'd.host', 'd.canonical']);
+            ->get(['s.id', 's.team', 's.edition', 's.name', 's.slug', 's.version', 's.published_version', 'd.host', 'd.canonical']);
 
-        return $this->sites = $rows->groupBy('slug')->map(fn ($group) => [
+        $user = auth()->user();
+        $sites = $rows->groupBy('slug')->map(fn ($group) => [
+            'id' => $group->first()->id,
+            'grant' => implode('/', [$group->first()->team, $group->first()->edition, $group->first()->id, $group->first()->slug]),
             'slug' => $group->first()->slug, 'name' => $group->first()->name,
             'version' => $group->first()->version, 'published' => $group->first()->published_version,
             'primary' => $group->firstWhere('canonical', 1)?->host,
             'domains' => $group->pluck('host')->filter()->values()->all(),
         ]);
+
+        return $this->sites = $user->is_staff ? $sites : $sites->whereInStrict('grant', $user->client->builders);
     }
 
     public function match(string $domain, array $aliases = []): ?array
@@ -82,10 +91,18 @@ class InfinityWorkspace
         if ($this->sites()->isEmpty()) {
             return $links;
         }
-        foreach (Site::all(['domain', 'aliases']) as $site) {
+        $user = auth()->user();
+        $hosting = Site::query();
+        if (! $user->is_staff) {
+            $hosting->whereIn('domain', $user->client->hosting);
+        }
+        foreach ($hosting->get(['domain', 'aliases']) as $site) {
             if ($match = $this->match($site->domain, $site->aliases ?? [])) {
                 $links[$match['slug']]['hosting'] = ['url' => route('sites.show', $site->domain), 'name' => $site->domain];
             }
+        }
+        if (! $user->is_staff) {
+            return $links;
         }
         // A replacement site can be designed while the source is still under review.
         foreach (ImportBatch::latest('created_at')->cursor() as $batch) {

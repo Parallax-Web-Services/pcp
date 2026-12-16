@@ -1,13 +1,13 @@
 @extends('layout')
-@section('title', 'Operator sign in · Parallax CP')
+@section('title', 'Sign in · Parallax CP')
 @section('body')
 <div class="login-layout">
   <div class="login-intro">
     <h1>Parallax<br><span class="gradient">Control Panel</span></h1>
-    <p>Manage hosted sites, deploy Git releases, and migrate accounts with Parachute.</p>
+    <p>Manage your hosting, edit your websites, and publish updates.</p>
   </div>
   <section class="login card" aria-labelledby="login-title">
-   <h2 id="login-title">Operator sign in</h2>
+   <h2 id="login-title">Sign in to PCP</h2>
    @foreach($errors->all() as $error) <p class="notice error" role="alert">{{ $error }}</p> @endforeach
    <form method="post" action="{{ route('login') }}">
     @csrf

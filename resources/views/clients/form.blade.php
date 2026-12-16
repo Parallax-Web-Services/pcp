@@ -1,0 +1,90 @@
+@extends('layout')
+@section('title', ($client?->name ?? 'Add client').' · Parallax CP')
+@section('body')
+<a class="back" href="{{ route('clients.index') }}">← Clients</a>
+<div class="heading">
+  <h1 class="site-name">{{ $client?->name ?? 'Add client' }}</h1>
+  @if($client)<span class="pill {{ $client->status() === 'Active' ? 'live' : '' }}">{{ $client->status() }}</span>@endif
+</div>
+@if(!empty($temporary))
+  <section class="card padded client-secret" aria-labelledby="first-login">
+    <h2 id="first-login">First sign-in</h2>
+    <p>Copy this temporary password now. It is shown once and expires in 48 hours. Share it privately with the client.</p>
+    <dl class="facts">
+      <dt>Sign-in page</dt><dd>{{ route('login') }}</dd>
+      <dt>Username</dt><dd>{{ $client->user->username }}</dd>
+      <dt>Temporary password</dt><dd><code id="temporary-password">{{ $temporary }}</code></dd>
+    </dl>
+  </section>
+@endif
+<form method="post" action="{{ $client ? route('clients.update', $client) : route('clients.store') }}">
+  @csrf
+  @if($client) @method('PUT') @endif
+  <div class="client-grid">
+    <section class="card padded client-profile">
+      <h2>Account</h2>
+      <label for="name">Client name</label>
+      <input id="name" name="name" required maxlength="120" value="{{ old('name', $client?->name) }}" autocomplete="off">
+      <label for="username">Username</label>
+      @if($client)
+        <input id="username" value="{{ $client->user->username }}" readonly>
+      @else
+        <input id="username" name="username" required maxlength="100" value="{{ old('username') }}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="username-help">
+        <p class="hint" id="username-help">Use a username or email address without spaces. PCP will generate a temporary password.</p>
+      @endif
+      <p class="hint">Clients choose a password at first sign-in. Only operators can add sites, manage accounts or run imports.</p>
+    </section>
+    <section class="card client-permissions" aria-label="Site access">
+      <div class="toolbar"><h2>Site access</h2></div>
+      @foreach([
+        ['builders', 'Infinity Builder', 'Edit drafts, manage photos, restore versions and publish selected sites.', $builders],
+        ['hosting', 'Hosting', 'Manage hosting, activate installed releases and maintain scheduled jobs for selected domains.', $hosting],
+      ] as [$field, $title, $description, $choices])
+        <fieldset class="client-section">
+          <legend>{{ $title }}</legend>
+          <p class="hint">{{ $description }}</p>
+          <div class="client-options">
+          @forelse($choices as $key => $choice)
+            @php($value = $field === 'builders' ? $key : $choice)
+            <label class="client-choice">
+              <input type="checkbox" name="{{ $field }}[]" value="{{ $value }}" @checked(in_array($value, (array) old($field, $errors->any() ? [] : ($client?->{$field} ?? [])), true))>
+              <span>
+                @if($field === 'builders')
+                  {{ $choice['name'] }} <small>{{ $choice['primary'] ?? $choice['slug'] }}</small>
+                @else
+                  {{ $choice }}
+                @endif
+              </span>
+            </label>
+          @empty
+            <p class="muted">No sites available.</p>
+          @endforelse
+          </div>
+        </fieldset>
+      @endforeach
+      <div class="client-actions">
+        <button class="primary">{{ $client ? 'Save changes' : 'Create client' }}</button>
+        <a class="button" href="{{ route('clients.index') }}">Cancel</a>
+      </div>
+    </section>
+  </div>
+</form>
+@if($client)
+  <section class="card padded client-access">
+    <h2>Sign-in access</h2>
+    <div>
+      <p>{{ $client->user->is_active ? 'Disabling this account ends its sessions and keeps its site assignments.' : 'Enable this account to allow sign-in with its existing assignments.' }}</p>
+      <form method="post" action="{{ route('clients.status', $client) }}">@csrf
+        <button name="active" value="{{ (int) ! $client->user->is_active }}">{{ $client->user->is_active ? 'Disable account' : 'Enable account' }}</button>
+      </form>
+    </div>
+    <details>
+      <summary>Reset password</summary>
+      <p>This ends all client sessions and replaces the current password. Copy the new temporary password on the next screen.</p>
+      <form method="post" action="{{ route('clients.reset', $client) }}">@csrf
+        <button>Generate temporary password</button>
+      </form>
+    </details>
+  </section>
+@endif
+@endsection

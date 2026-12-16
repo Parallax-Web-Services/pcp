@@ -18,18 +18,18 @@
       </form>
     @elseif(!$hostError)
       <p class="muted">Ask the host administrator to configure the exact hostname and origin in Aperture.</p>
-      <a class="button" href="{{ route('hosting-plan.show') }}">Open Aperture plan</a>
+      @if(auth()->user()->is_staff)<a class="button" href="{{ route('hosting-plan.show') }}">Open Aperture plan</a>@endif
     @endif
   </section>
   @if($site)
     <section class="card padded">
-      <h2>{{ $site->batch ? 'Parachute migration' : 'Site details' }}</h2>
+      <h2>{{ auth()->user()->is_staff && $site->batch ? 'Parachute migration' : 'Site details' }}</h2>
       <dl class="facts">
-        <dt>Source</dt><dd>{{ $site->batch?->document['source'] ?? 'Added in PCP' }}</dd>
+        @if(auth()->user()->is_staff)<dt>Source</dt><dd>{{ $site->batch?->document['source'] ?? 'Added in PCP' }}</dd>@endif
         <dt>Domain aliases</dt><dd>{{ implode(', ', $site->aliases) ?: '—' }}</dd>
         <dt>Requested PHP</dt><dd>{{ $site->requested_php ?: 'Unspecified' }}</dd>
       </dl>
-      @if($site->batch)<a class="button" href="{{ route('imports.checklist', [$site->batch, $domain]) }}">Open migration checklist</a>@endif
+      @if(auth()->user()->is_staff && $site->batch)<a class="button" href="{{ route('imports.checklist', [$site->batch, $domain]) }}">Open migration checklist</a>@endif
     </section>
   @endif
 </div>
