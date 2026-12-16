@@ -9,13 +9,15 @@
     <h2>Hosting</h2>
     <dl class="facts">
       <dt>Source</dt><dd>
-        @if($site)
+        @if($site?->batch)
           <a href="{{ route('imports.checklist', [$site->batch, $domain]) }}">{{ $site->batch->document['source'] }} checklist</a>
+        @elseif($site)
+          Added in PCP
         @elseif($state['migration'] ?? false)
           {{ $state['migration']['platform'] }} · {{ $state['migration']['source'] }}
         @else Local @endif
       </dd>
-      <dt>Imported aliases</dt><dd>{{ implode(', ', $site?->aliases ?? []) ?: '—' }}</dd>
+      <dt>Domain aliases</dt><dd>{{ implode(', ', $site?->aliases ?? []) ?: '—' }}</dd>
       <dt>Requested PHP</dt><dd>{{ $site?->requested_php ?: 'Unspecified' }}</dd>
       @if($state)
         <dt>Installed runtime</dt><dd>PHP {{ $state['php'] }}</dd>

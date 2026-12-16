@@ -8,7 +8,8 @@
       <input type="search" name="q" value="{{ $query }}" aria-label="Filter by domain" placeholder="Filter by domain">
       <button>Search</button>
     </form>
-    <a class="button primary" href="{{ route('imports.index') }}">Import sites</a>
+    <a class="button" href="{{ route('imports.index') }}">Import sites</a>
+    <a class="button primary" href="{{ route('sites.create') }}">Add site</a>
   </div>
 </div>
 @if($hostError)<p class="notice error" role="alert">{{ $hostError }}</p>@endif
@@ -52,7 +53,7 @@
   @elseif($query !== '')
     <p class="empty">No domains match “{{ $query }}”. <a href="{{ route('sites.index') }}">Show all sites</a></p>
   @else
-    <div class="empty"><h2>Add your first site</h2><a href="{{ route('imports.index') }}">Choose an inventory</a></div>
+    <div class="empty"><h2>Add your first site</h2><a href="{{ route('sites.create') }}">Start with a domain</a> or <a href="{{ route('imports.index') }}">choose an inventory</a>.</div>
   @endif
 </section>
 @endsection

@@ -23,13 +23,13 @@
   </section>
   @if($site)
     <section class="card padded">
-      <h2>Parachute migration</h2>
+      <h2>{{ $site->batch ? 'Parachute migration' : 'Site details' }}</h2>
       <dl class="facts">
-        <dt>Source</dt><dd>{{ $site->batch->document['source'] }}</dd>
-        <dt>Imported aliases</dt><dd>{{ implode(', ', $site->aliases) ?: '—' }}</dd>
+        <dt>Source</dt><dd>{{ $site->batch?->document['source'] ?? 'Added in PCP' }}</dd>
+        <dt>Domain aliases</dt><dd>{{ implode(', ', $site->aliases) ?: '—' }}</dd>
         <dt>Requested PHP</dt><dd>{{ $site->requested_php ?: 'Unspecified' }}</dd>
       </dl>
-      <a class="button" href="{{ route('imports.checklist', [$site->batch, $domain]) }}">Open migration checklist</a>
+      @if($site->batch)<a class="button" href="{{ route('imports.checklist', [$site->batch, $domain]) }}">Open migration checklist</a>@endif
     </section>
   @endif
 </div>

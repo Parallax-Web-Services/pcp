@@ -31,6 +31,9 @@
       <footer>
         <a class="button primary" href="{{ route('infinity.studio', $slug) }}">Edit site</a>
         <a class="button" href="{{ route('infinity.preview', $slug) }}" target="_blank" rel="noopener">Preview</a>
+        @unless(isset($link['hosting']))
+          <a class="button" href="{{ route('sites.create', ['draft' => $slug]) }}">Add to Sites</a>
+        @endunless
       </footer>
     </article>
   @empty

@@ -39,6 +39,14 @@ $app = require __DIR__.'/../bootstrap/app.php';
 $kernel = $app->make(Kernel::class);
 $kernel->bootstrap();
 (require __DIR__.'/../database/migrations/2026_12_03_000001_hosting_dashboard.php')->up();
+$prior = ImportBatch::create(['fingerprint' => str_repeat('a', 64), 'document' => ['source' => 'Forge', 'sites' => []]]);
+DB::table('panel_site')->insert(['domain' => 'old.example.org', 'aliases' => '["www.old.example.org"]', 'requested_php' => '8.3',
+    'latest_import_id' => $prior->id, 'updated_at' => now()]);
+$upgrade = require __DIR__.'/../database/migrations/2026_12_16_000002_allow_direct_sites.php';
+$upgrade->up();
+$upgrade->down();
+verify(App\Models\Site::findOrFail('old.example.org')->batch->is($prior), 'Migration lost the import link.');
+verify(DB::select('PRAGMA foreign_key_check') === [] && count(DB::select('PRAGMA foreign_key_list(panel_site)')) === 1, 'Migration lost the import foreign key.');
 DB::setDefaultConnection('infinity');
 (require $root.'/modules/infinity/database/migrations/2026_12_16_000001_create_infinity_tables.php')->up();
 DB::setDefaultConnection('sqlite');
@@ -71,6 +79,22 @@ try {
     visit('/infinity', 403);
     verify(! str_contains(visit('/'), 'Infinity Builder'), 'Wrong operator saw the builder.');
     $operator->username = 'staff';
+    visit('/sites/create');
+    visit('/sites', 422, 'POST', ['domain' => 'www.old.example.org']);
+    verify(str_contains(visit('/'), 'Add site'), 'Missing Add site action.');
+    visit('/sites', 422, 'POST', ['domain' => 'bad.site/with-path']);
+    visit('/sites', 422, 'POST', ['domain' => 'http://not-a-domain.test']);
+    visit('/sites', 422, 'POST', ['domain' => '127.0.0.1']);
+    visit('/sites', 422, 'POST', ['domain' => 'more.test', 'aliases' => 'www.more.test, WWW.MORE.TEST']);
+    visit('/sites', 302, 'POST', ['domain' => 'Manual.Example.org.', 'aliases' => "www.manual.example.org,\nmanual.example.com"]);
+    $upgrade->up();
+    verify(App\Models\Site::findOrFail('old.example.org')->batch->is($prior), 'First write lost a previous site.');
+    verify(str_contains(visit('/sites/manual.example.org'), 'Prepare private site'), 'Site cannot be prepared.');
+    verify(str_contains(visit('/?q=manual.example.com'), 'manual.example.org'), 'Alias search missing.');
+    visit('/sites', 422, 'POST', ['domain' => 'www.manual.example.org']);
+    visit('/sites', 422, 'POST', ['domain' => 'manual.example.org']);
+    visit('/sites', 422, 'POST', ['domain' => 'another.example.org', 'aliases' => 'manual.example.org']);
+    verify(ImportBatch::count() === 1 && DB::table('panel_site')->count() === 2, 'Unexpected site or synthetic import.');
     $p = '/infinity/studio';
     visit($p, 403, 'POST', ['name' => 'Other', 'team' => 'nexus:77']);
     $slug = json_decode(visit($p, 201, 'POST', ['name' => 'Elm Church', 'team' => 'nexus:42']), true)['slug'];
@@ -85,6 +109,8 @@ try {
     $list = visit('/infinity');
     verify(str_contains($list, 'Elm Church') && ! str_contains($list, 'Hidden'), 'Workspace filter failed.');
     verify(str_contains(visit('/'), 'Builder only'), 'No draft in Sites.');
+    verify(str_contains(visit('/sites/create?draft='.$slug), 'elm.example.org'), 'Domain not prefilled from builder.');
+    visit('/sites/create?draft=other', 404);
     $batch = ImportBatch::create(['fingerprint' => str_repeat('f', 64), 'document' => [
         'source' => 'cPanel / WHM', 'sourceServer' => 'old.example.test', 'sites' => [
             ['domain' => 'elm.example.com', 'aliases' => ['elm.example.org']],
@@ -93,6 +119,7 @@ try {
     verify(str_contains(visit('/infinity'), '/imports/'.$batch->getRouteKey()), 'No link to pending review.');
     DB::table('panel_site')->insert(['domain' => 'elm.example.com', 'aliases' => '["elm.example.org"]', 'requested_php' => '',
         'latest_import_id' => $batch->id, 'updated_at' => now()]);
+    visit('/sites', 422, 'POST', ['domain' => 'elm.example.org']);
     $directory = visit('/?q=elm.example.org');
     verify(substr_count($directory, 'Edit in Infinity') === 1 && ! str_contains($directory, 'Builder only'), 'Duplicate or missing hosting link.');
     verify(str_contains(visit('/sites/elm.example.com'), $p.'/'.$slug), 'Missing editor from hosting.');

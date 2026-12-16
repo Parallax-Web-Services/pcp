@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AddSiteController;
 use App\Http\Controllers\HostingPlanController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\SessionController;
@@ -25,6 +26,8 @@ Route::middleware(['auth', 'operator'])->group(function () {
     }
     Route::get('/hosting-plan', [HostingPlanController::class, 'show'])->name('hosting-plan.show');
     Route::post('/hosting-plan', [HostingPlanController::class, 'preview'])->name('hosting-plan.preview');
+    Route::get('/sites/create', [AddSiteController::class, 'create'])->name('sites.create');
+    Route::post('/sites', [AddSiteController::class, 'store'])->name('sites.store');
     Route::get('/sites/{domain}', [SiteController::class, 'show'])->name('sites.show');
     Route::post('/sites/{domain}/action', [SiteController::class, 'action'])->name('sites.action');
     Route::post('/sites/{domain}/native', [SiteController::class, 'activateNative'])->name('sites.native.activate');

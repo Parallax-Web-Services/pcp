@@ -43,7 +43,7 @@ class SiteController
             $state = $nativeMode ? null : $this->host->receipt($domain);
             $rows[] = [
                 'domain' => $domain, 'state' => $state, 'builder' => $builder,
-                'source' => $site?->batch->document['source'] ?? $state['migration']['platform'] ?? 'Local',
+                'source' => $site?->batch?->document['source'] ?? ($site ? 'Added in PCP' : ($state['migration']['platform'] ?? 'Local')),
                 'php' => $site?->requested_php,
                 'configured' => isset($configured[$domain]),
             ];
