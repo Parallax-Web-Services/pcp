@@ -29,6 +29,8 @@ Start the local dashboard using the [PCP instructions](../README.md#run-the-dash
 
 If data lives outside the code checkout, set `PCP_INFINITY_DATA` to the directory containing `database/database.sqlite`, `private-kits/` and `storage/app/private/`. Omitting it uses the checkout. Leave the integration settings unset on hosts without a builder.
 
+For a private installation before public hosting is connected, set `PCP_INFINITY_PUBLIC_URL` to the dashboard's HTTPS origin followed by `/infinity`. The studio then links to the signed-in release viewer at `/infinity/sites/{slug}`. It shows the selected release and its referenced media. Unpublished sites return 404. The editable draft and preview remain under `/infinity/studio/{slug}`. When a separate public renderer serves the same store, use its origin for public links.
+
 ## Access and hosting
 
 The named active staff login has administrator access to one configured workspace, including publishing. This is a direct operator grant. Standalone Nexus sign-in remains separate. The local workspace is available only on a local loopback dashboard. For a nonlocal installation the team must be an explicitly authorized `nexus:<numeric ID>` and the public application URL must use HTTPS. This integration currently supports one operator mapping, one SQLite store and the installed Fellowship edition.

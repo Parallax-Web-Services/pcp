@@ -15,7 +15,7 @@ class InfinityOperator
             'user' => $request->user()->username,
             'teams' => [config('infinity.team') => ['role' => 'admin', 'name' => 'Parallax Control Panel']],
         ]);
-        if ($request->routeIs('infinity.preview')) {
+        if ($request->routeIs('infinity.preview', 'infinity.release')) {
             $request->attributes->set('preview_nonce', base64_encode(random_bytes(20)));
         }
 

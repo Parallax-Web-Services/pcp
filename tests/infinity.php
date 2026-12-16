@@ -74,9 +74,11 @@ function visit(string $uri, int $expected = 200, string $method = 'GET', array $
 
 try {
     visit('/infinity', 401);
+    visit('/infinity/sites/example', 401);
     $operator = (new Operator)->forceFill(['id' => 1, 'username' => 'other', 'is_staff' => true, 'is_active' => true]);
     Auth::setUser($operator);
     visit('/infinity', 403);
+    visit('/infinity/sites/example', 403);
     verify(! str_contains(visit('/'), 'Infinity Builder'), 'Wrong operator saw the builder.');
     $operator->username = 'staff';
     visit('/sites/create');
@@ -130,8 +132,19 @@ try {
     visit($p.'/'.$slug, 409, 'PUT', ['document' => $doc, 'version' => 1]);
     verify($site->refresh()->name === 'Updated church' && ! $site->published_version, 'Save leaked into release.');
     verify(str_contains(visit($p.'/'.$slug.'/preview'), 'Updated church'), 'Preview did not read the saved draft.');
+    $release = '/infinity/sites/'.$slug;
+    visit($release, 404);
+    $other->publish(1, 'another operator');
+    visit('/infinity/sites/other', 404);
     visit($p.'/'.$slug.'/publish', 200, 'POST', ['version' => 2]);
     verify($site->refresh()->published_version === 2 && $site->rows('releases')->value('author') === 'staff', 'Wrong release or actor.');
+    $doc['name'] = 'Draft only';
+    visit($p.'/'.$slug, 200, 'PUT', ['document' => $doc, 'version' => 2]);
+    $snapshot = visit($release);
+    verify(str_contains($snapshot, 'Updated church') && ! str_contains($snapshot, 'Draft only'), 'Release did not use its snapshot.');
+    verify(str_contains(visit($p.'/'.$slug.'/preview'), 'Draft only'), 'Private changes missing from the draft.');
+    visit($release.'/assets/file.css', 404);
+    visit($release.'/media/941d0353-407a-468c-9034-ce835da34d2c', 404);
     verify(! DB::connection('sqlite')->getSchemaBuilder()->hasTable('infinity_sites'), 'Builder data leaked into PCP.');
     verify($batch->refresh()->applied_at === null, 'Builder changed source review.');
     echo "OK. PCP access, workspace isolation, hosting aliases, private drafts, version conflicts and releases.\n";

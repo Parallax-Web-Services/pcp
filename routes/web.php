@@ -20,6 +20,11 @@ Route::middleware(['auth', 'operator'])->group(function () {
             Route::get('/', [\App\Http\Controllers\InfinityController::class, 'index'])->name('index');
             Route::get('/build/{file}', [\App\Http\Controllers\InfinityController::class, 'asset'])
                 ->where('file', '[A-Za-z0-9_-]+\.(?:js|css)')->name('asset');
+            Route::prefix('sites/{site}')->controller(\App\Http\Controllers\InfinityController::class)->group(function () {
+                Route::get('/media/{id}', 'release')->whereUuid('id')->name('release-media');
+                Route::get('/assets/{asset}', 'release')->name('release-asset');
+                Route::get('/{page?}', 'release')->where('page', '[a-z0-9-]+(?:/[a-z0-9-]+)?')->name('release');
+            });
             Route::prefix('studio')->controller(\Parallax\Infinity\Studio::class)
                 ->group(config('infinity.root').'/modules/infinity/routes/studio.php');
         });
