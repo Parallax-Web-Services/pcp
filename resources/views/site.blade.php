@@ -1,0 +1,81 @@
+@extends('layout')
+@section('title', $domain.' · Parallax CP')
+@section('body')
+<a class="back" href="{{ route('sites.index') }}">← Sites</a>
+<div class="heading"><h1 class="site-name">{{ $domain }}</h1>@include('status')</div>
+@include('partials.infinity-link', ['sourceDomain' => $domain, 'sourceAliases' => $site?->aliases ?? []])
+<div class="columns">
+  <section class="card padded">
+    <h2>Hosting</h2>
+    <dl class="facts">
+      <dt>Source</dt><dd>
+        @if($site)
+          <a href="{{ route('imports.checklist', [$site->batch, $domain]) }}">{{ $site->batch->document['source'] }} checklist</a>
+        @elseif($state['migration'] ?? false)
+          {{ $state['migration']['platform'] }} · {{ $state['migration']['source'] }}
+        @else Local @endif
+      </dd>
+      <dt>Imported aliases</dt><dd>{{ implode(', ', $site?->aliases ?? []) ?: '—' }}</dd>
+      <dt>Requested PHP</dt><dd>{{ $site?->requested_php ?: 'Unspecified' }}</dd>
+      @if($state)
+        <dt>Installed runtime</dt><dd>PHP {{ $state['php'] }}</dd>
+        <dt>Document root</dt><dd class="mono">{{ $state['webroot'] }}/</dd>
+        <dt>Site user / database</dt><dd class="mono">{{ $state['user'] }}</dd>
+        <dt>Preview certificate expires</dt><dd>{{ $state['certificate_expires'] }}</dd>
+      @endif
+    </dl>
+    @unless($state)
+      <form method="post" action="{{ route('sites.action', $domain) }}">
+        @csrf <input type="hidden" name="operation" value="prepare">
+        <label for="webroot">Document root within the Git release</label>
+        <select name="webroot" id="webroot"><option>public</option><option>public_html</option><option>httpdocs</option></select>
+        <p class="hint">Creates an isolated PHP pool, database, and local HTTPS preview.</p>
+        <button class="primary">Prepare private site</button>
+      </form>
+    @endunless
+  </section>
+  <section class="card padded">
+    <h2>Backups</h2>
+    @if($state['backups'] ?? [])
+      <ul class="records">@foreach($state['backups'] as $backup)<li class="mono">{{ $backup }}</li>@endforeach</ul>
+    @else
+      <p class="muted">No backups recorded for this site.</p>
+    @endif
+    @if($state['migration'] ?? false)
+      <p class="hint">Imported from a Parachute site package.</p>
+    @elseif($state['restored_from'] ?? false)
+      <p class="hint">Restored from <code>{{ $state['restored_from'] }}</code>.</p>
+    @endif
+  </section>
+</div>
+<section class="card">
+  <div class="toolbar"><h2>Git releases</h2></div>
+  @if($state['releases'] ?? [])
+    <div class="scroll"><table>
+      <thead><tr><th>Commit</th><th>Installed (UTC)</th><th>Activation</th></tr></thead>
+      <tbody>
+      @foreach($state['releases'] as $release)
+        <tr><td class="mono" title="{{ $release['sha'] }}">{{ substr($release['sha'], 0, 14) }}</td><td>{{ $release['installed'] }}</td>
+          <td>
+            @if($state['active'] === $release['sha'])
+              <span class="pill live">Current</span>
+            @else
+              <form action="{{ route('sites.action', $domain) }}" method="post">
+                @csrf <input type="hidden" name="operation" value="activate"><input type="hidden" name="release" value="{{ $release['sha'] }}">
+                <button>Activate release</button>
+              </form>
+            @endif
+          </td>
+        </tr>
+      @endforeach
+      </tbody>
+    </table></div>
+  @else
+    <p class="empty">No release deployed.</p>
+  @endif
+  @if($state)<p class="foot">Deploy a Git bundle on the hosting server with <code>sudo parallax-cp deploy {{ $domain }} SITE.bundle COMMIT</code>.</p>@endif
+</section>
+@if($state['active'] ?? false)
+  @include('schedules')
+@endif
+@endsection

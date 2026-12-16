@@ -1,0 +1,11 @@
+<?php
+
+return [
+    'hostname' => env('PCP_PUBLIC_HOST'),
+    'gateway' => env('PCP_GATEWAY'),
+    'receipts' => env('PCP_HOST_RECEIPTS', '/var/lib/parallax-cp-host/status'),
+    'transfers' => env('PCP_TRANSFER_SPOOL', '/var/spool/parallax-cp-transfers'),
+    'connections' => env('PCP_TRANSFER_CONNECTIONS', '/etc/parallax-cp/transfer-connections'),
+    'socket' => env('PCP_OPS_SOCKET', '/run/parallax-cp-ops.sock'),
+    'native_socket' => env('PCP_NATIVE_OPS_SOCKET'),
+];

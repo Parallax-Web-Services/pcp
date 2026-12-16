@@ -4,6 +4,34 @@ A free, open-source hosting control panel built around a Laravel control surface
 
 **Status:** integration foundation, not an installable hosting release. The pinned upstream Cipi projects are available as source references. Their installers use Nginx and must not be run as a PCP installer.
 
+## Build a site in Infinity
+
+**Infinity Builder** runs inside the operator dashboard. **Fellowship** is the church edition. Open a project from Infinity Builder, the Sites directory or a matching Parachute review. The editor shares drafts, private media and versions with the builder installation. [Connect an Infinity workspace](docs/INFINITY.md).
+
+## Run the dashboard locally
+
+Use PHP 8.3+ with PDO SQLite and ZIP, Composer, and Python 3.10+ with SQLite. Run these commands from the source checkout. The operator password prints once and the server listens on loopback.
+
+```sh
+composer install
+pcp_demo="$(mktemp -d)"
+export DB_DATABASE="$pcp_demo/panel.sqlite3"
+export LARAVEL_STORAGE_PATH="$pcp_demo/storage"
+export PCP_HOST_RECEIPTS="$pcp_demo/receipts" PCP_OPS_SOCKET="$pcp_demo/ops.sock"
+export APP_ENV=local APP_DEBUG=false
+export APP_KEY="base64:$(openssl rand -base64 32)"
+mkdir -p "$LARAVEL_STORAGE_PATH"/framework/{cache/data,views,sessions} "$LARAVEL_STORAGE_PATH"/logs
+touch "$DB_DATABASE"
+php artisan migrate --force
+pcp_password="$(openssl rand -hex 24)"
+printf '%s\n' "$pcp_password" | php artisan pcp:bootstrap-operator
+printf 'Operator password for operator: %s\n' "$pcp_password"
+unset pcp_password
+php -S 127.0.0.1:8740 -t public bin/dashboard-router.php
+```
+
+Open `http://127.0.0.1:8740` and use the `operator` account. The [engineering baseline](docs/ENGINEERING_BASELINE.md) defines the single-host release gates. The [Cipi audit](docs/CIPI_INTEGRATION.md) records the source reuse and upstream installer dependencies.
+
 ## Get the source
 
 ```sh
