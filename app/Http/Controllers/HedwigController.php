@@ -10,6 +10,11 @@ use Illuminate\Support\Facades\DB;
 
 class HedwigController
 {
+    public function stylesheet()
+    {
+        return response()->file(public_path('hedwig.css'), ['Content-Type' => 'text/css; charset=UTF-8']);
+    }
+
     private function log()
     {
         return DB::table('hedwig_events')->where('host', config('hedwig.host'))

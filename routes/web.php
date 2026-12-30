@@ -56,3 +56,8 @@ Route::middleware(['auth', 'operator'])->group(function () {
     });
     Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
 });
+
+// The pilot's nginx allowlist sends all additional assets to Laravel.
+Route::get('/hedwig.css', [\App\Http\Controllers\HedwigController::class, 'stylesheet'])->withoutMiddleware('web');
+Route::post('/hedwig/collect', \App\Http\Controllers\HedwigIngestController::class)
+    ->withoutMiddleware('web')->middleware('throttle:30,1,hedwig-collect');

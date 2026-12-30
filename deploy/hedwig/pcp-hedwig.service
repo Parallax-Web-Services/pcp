@@ -1,0 +1,22 @@
+[Unit]
+Description=Publish HEDWIG queue health and mail events to PCP
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+SupplementaryGroups=systemd-journal
+LoadCredential=hedwig.key:/etc/hedwig/hedwig.key
+StateDirectory=pcp-hedwig
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -B /opt/parallax/hedwig/hedwig.py --publish nu.parallaxws.com
+TimeoutStartSec=95
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
