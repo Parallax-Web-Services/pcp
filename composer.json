@@ -6,7 +6,8 @@
         "php": "^8.3",
         "ext-pdo_sqlite": "*",
         "ext-zip": "*",
-        "laravel/framework": "^13.0"
+        "laravel/framework": "^13.0",
+        "laravel/mcp": "^1.4"
     },
     "autoload": {
         "psr-4": { "App\\": "app/" }

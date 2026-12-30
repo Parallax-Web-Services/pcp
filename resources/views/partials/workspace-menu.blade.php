@@ -28,6 +28,9 @@
           <x-icon name="palette"/> Branding
         </a>
       @endif
+      <a href="{{ route('mcp.index') }}" @if(request()->routeIs('mcp.*')) aria-current="page" @endif>
+        <x-icon name="link"/> MCP connections
+      </a>
       @unless($user->is_staff)
         <a href="{{ route('password.edit') }}" @if(request()->routeIs('password.*')) aria-current="page" @endif>
           <x-icon name="account"/> My account

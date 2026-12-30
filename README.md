@@ -18,6 +18,10 @@ In **Clients**, assign several sites to one account. Each hosting assignment inc
 
 Operators can use **Servers** for the node directory and Aperture plans, **Migrations** for Parachute, **Clients** for access and **Email** for HEDWIG. Clients get their own account and assigned sites. Infinity Builder appears when the signed-in account has access. Available hosting tabs depend on the site and account.
 
+## Connect an AI assistant
+
+Open **MCP connections** to give a client read-only access to the hosting sites available to your account. Each installation serves its own branded endpoint at `/mcp`. Operators can also inspect the cloud directory. For a Linux host without PCP, a trusted worker can check system health over SSH. [Set up panel or worker access](docs/MCP.md).
+
 ## Set up a branded hosting business
 
 Open **Branding** to [customize the panel](docs/BRANDING.md). **Branding → Startup kits** includes separate launch checklists for a web hosting company and a software agency that also provides hosting. Each operator can track their own progress through both kits. The checklists link to the relevant tools and never provision sites or publish changes automatically.

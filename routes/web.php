@@ -5,6 +5,7 @@ use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\HostingPlanController;
 use App\Http\Controllers\ImportController;
+use App\Http\Controllers\McpTokenController;
 use App\Http\Controllers\NodeController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\SiteArchiveController;
@@ -23,6 +24,9 @@ Route::middleware(['auth', \App\Http\Middleware\PanelAccount::class])->group(fun
     Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
     Route::get('/account/password', [SessionController::class, 'editPassword'])->name('password.edit');
     Route::post('/account/password', [SessionController::class, 'updatePassword'])->middleware('throttle:10,1')->name('password.update');
+    Route::get('/account/mcp', [McpTokenController::class, 'index'])->name('mcp.index');
+    Route::post('/account/mcp', [McpTokenController::class, 'store'])->middleware('throttle:10,1,mcp-create')->name('mcp.store');
+    Route::delete('/account/mcp/{token}', [McpTokenController::class, 'destroy'])->whereNumber('token')->name('mcp.destroy');
     Route::get('/', [SiteController::class, 'index'])->name('sites.index');
     Route::middleware('operator')->group(function () {
         Route::get('/sites/create', [AddSiteController::class, 'create'])->name('sites.create');

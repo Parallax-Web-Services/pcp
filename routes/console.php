@@ -4,6 +4,22 @@ use App\Models\Operator;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
 
+Artisan::command('pcp:mcp-ssh {alias : Operator-configured OpenSSH host alias}', function () {
+    $alias = $this->argument('alias');
+    if (! App\Services\SshHealth::validAlias($alias)) {
+        $this->error('Specify one SSH configuration alias.');
+
+        return 1;
+    }
+
+    $transport = new Laravel\Mcp\Server\Transport\StdioTransport;
+    $server = new App\Mcp\SshServer($transport, $alias);
+    $server->start();
+    $transport->run();
+
+    return 0;
+})->purpose('Serve read-only Linux health metrics over MCP stdio for one authorized SSH host');
+
 Artisan::command('pcp:bootstrap-operator', function () {
     if (Operator::where('username', 'operator')->exists()) {
         return 0;
