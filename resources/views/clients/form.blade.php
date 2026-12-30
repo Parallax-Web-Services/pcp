@@ -52,7 +52,7 @@
                 @if($field === 'builders')
                   {{ $choice['name'] }} <small>{{ $choice['primary'] ?? $choice['slug'] }}</small>
                 @else
-                  {{ $choice }}
+                  {{ $choice }} @if($paused->containsStrict($choice))<small>Archived · access paused</small>@endif
                 @endif
               </span>
             </label>

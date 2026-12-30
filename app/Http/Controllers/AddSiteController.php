@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Site;
+use App\Models\SiteArchive;
 use App\Services\Hosting;
 use App\Services\InfinityWorkspace;
 use App\Services\NativeHosting;
@@ -46,7 +47,13 @@ class AddSiteController
         }
 
         DB::transaction(function () use ($domain, $aliases, $configured, $request) {
-            $reserved = array_fill_keys(array_filter([...$configured, config('pcp.hostname'), $request->getHost()]), true);
+            // An explicit Add site can reconnect a previously removed host without its old grants.
+            $deleted = SiteArchive::onlyTrashed()->where('domain', $domain)->first();
+            if ($deleted) {
+                $configured = array_diff($configured, [$domain]);
+            }
+            $reserved = array_fill_keys(array_filter([...$configured, ...SiteArchive::pluck('domain'),
+                config('pcp.hostname'), $request->getHost()]), true);
             foreach (Site::select('domain', 'aliases')->cursor() as $site) {
                 foreach ([$site->domain, ...($site->aliases ?? [])] as $taken) {
                     $reserved[strtolower(rtrim($taken, '.'))] = true;
@@ -68,6 +75,7 @@ class AddSiteController
             $site->requested_php = '';
             $site->updated_at = now();
             $site->save();
+            $deleted?->forceDelete();
         });
 
         return to_route('sites.show', $domain)->with('status', "$domain was added to Sites. Hosting and DNS are unchanged.");

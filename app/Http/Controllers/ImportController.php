@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ImportBatch;
 use App\Models\Site;
+use App\Models\SiteArchive;
 use App\Services\TransferQueue;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -43,7 +44,8 @@ class ImportController
     public function show(Request $request, ImportBatch $batch, TransferQueue $queue)
     {
         if (! isset($batch->document['sourceServer'])) {
-            return view('review', compact('batch'));
+            $deleted = SiteArchive::onlyTrashed()->pluck('domain');
+            return view('review', compact('batch', 'deleted'));
         }
         $rows = collect($batch->document['sites']);
         $counts = $rows->countBy('decision.action');
@@ -135,7 +137,8 @@ class ImportController
         $row = collect($batch->document['sites'])->firstWhere('domain', $domain);
         abort_unless($row, 404);
 
-        return view('checklist', ['batch' => $batch, 'domain' => $domain, 'checks' => $batch->checksFor($row)]);
+        return view('checklist', ['batch' => $batch, 'domain' => $domain, 'checks' => $batch->checksFor($row),
+            'deleted' => SiteArchive::onlyTrashed()->where('domain', $domain)->exists()]);
     }
 
     public function saveChecklist(Request $request, ImportBatch $batch, string $domain)
@@ -170,6 +173,7 @@ class ImportController
                 }
             }
             foreach (array_chunk($rows, 100) as $rows) {
+                SiteArchive::checkDestinations(array_column($rows, 'domain'));
                 $sites = array_map(fn ($row) => [
                     'domain' => $row['domain'], 'aliases' => json_encode($row['aliases'], JSON_THROW_ON_ERROR),
                     'requested_php' => $row['phpVersion'] ?? '', 'latest_import_id' => $batch->id, 'updated_at' => now(),

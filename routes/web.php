@@ -5,6 +5,7 @@ use App\Http\Controllers\ClientController;
 use App\Http\Controllers\HostingPlanController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\SessionController;
+use App\Http\Controllers\SiteArchiveController;
 use App\Http\Controllers\SiteController;
 use App\Http\Controllers\TransferController;
 use Illuminate\Support\Facades\Route;
@@ -22,6 +23,10 @@ Route::middleware(['auth', \App\Http\Middleware\PanelAccount::class])->group(fun
     Route::middleware('operator')->group(function () {
         Route::get('/sites/create', [AddSiteController::class, 'create'])->name('sites.create');
         Route::post('/sites', [AddSiteController::class, 'store'])->name('sites.store');
+        Route::get('/sites/archived', [SiteArchiveController::class, 'index'])->name('sites.archived');
+        Route::post('/sites/{domain}/archive', [SiteArchiveController::class, 'store'])->name('sites.archive');
+        Route::post('/sites/{domain}/restore/{archive}', [SiteArchiveController::class, 'restore'])->whereNumber('archive')->name('sites.restore');
+        Route::delete('/sites/{domain}/archive/{archive}', [SiteArchiveController::class, 'destroy'])->whereNumber('archive')->name('sites.destroy');
     });
     Route::middleware(\App\Http\Middleware\AssignedSite::class)->group(function () {
         Route::get('/sites/{domain}', [SiteController::class, 'show'])->name('sites.show');

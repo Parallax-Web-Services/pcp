@@ -39,6 +39,7 @@ $app = require __DIR__.'/../bootstrap/app.php';
 $kernel = $app->make(Kernel::class);
 $kernel->bootstrap();
 (require __DIR__.'/../database/migrations/2026_12_03_000001_hosting_dashboard.php')->up();
+(require __DIR__.'/../database/migrations/2026_12_30_000007_site_archives.php')->up();
 $prior = ImportBatch::create(['fingerprint' => str_repeat('a', 64), 'document' => ['source' => 'Forge', 'sites' => []]]);
 DB::table('panel_site')->insert(['domain' => 'old.example.org', 'aliases' => '["www.old.example.org"]', 'requested_php' => '8.3',
     'latest_import_id' => $prior->id, 'updated_at' => now()]);
@@ -81,6 +82,8 @@ try {
     visit('/infinity/sites/example', 403);
     verify(! str_contains(visit('/'), 'Infinity Builder'), 'Wrong operator saw the builder.');
     $operator->username = 'staff';
+    $operator->password = password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT);
+    $operator->save();
     visit('/sites/create');
     visit('/sites', 422, 'POST', ['domain' => 'www.old.example.org']);
     verify(str_contains(visit('/'), 'Add site'), 'Missing Add site action.');
@@ -125,6 +128,12 @@ try {
     $directory = visit('/?q=elm.example.org');
     verify(substr_count($directory, 'Edit in Infinity') === 1 && ! str_contains($directory, 'Builder only'), 'Duplicate or missing hosting link.');
     verify(str_contains(visit('/sites/elm.example.com'), $p.'/'.$slug), 'Missing editor from hosting.');
+    visit('/sites/elm.example.com/archive', 302, 'POST');
+    verify(! str_contains(visit('/'), 'elm.example.org'), 'Archived aliases reappeared as a builder-only draft.');
+    verify(str_contains(visit('/infinity'), 'Elm Church'), 'Archive removed the independent builder project.');
+    $archive = App\Models\SiteArchive::where('domain', 'elm.example.com')->firstOrFail();
+    visit('/sites/elm.example.com/restore/'.$archive->id, 302, 'POST');
+    verify(str_contains(visit('/'), 'Edit in Infinity'), 'Restore lost the builder link.');
     verify(str_contains(visit($p.'/'.$slug), 'pcp-infinity'), 'Missing native editor.');
     $doc = $site->draft;
     $doc['name'] = 'Updated church';

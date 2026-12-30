@@ -9,6 +9,7 @@
       <button>Search</button>
     </form>
     @if(auth()->user()->is_staff)
+      <a class="button" href="{{ route('sites.archived') }}"><x-icon name="archive"/> Archived ({{ $archiveCount }})</a>
       <a class="button" href="{{ route('imports.index') }}">Import sites</a>
       <a class="button primary" href="{{ route('sites.create') }}">Add site</a>
     @endif

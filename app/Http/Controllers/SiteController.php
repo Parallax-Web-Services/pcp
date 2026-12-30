@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Site;
+use App\Models\SiteArchive;
 use App\Services\Hosting;
 use App\Services\InfinityWorkspace;
 use App\Services\NativeHosting;
@@ -31,10 +32,18 @@ class SiteController
             $hostDomains = [];
         }
         $configured = array_fill_keys($hostDomains, true);
-        $domains = collect($hostDomains)->merge($catalogue->keys())->unique()->sort();
+        $hidden = SiteArchive::withTrashed()->pluck('deleted_at', 'domain');
+        $archiveCount = $user->is_staff ? $hidden->filter(fn ($deleted) => $deleted === null)->count() : 0;
+        $domains = collect($hostDomains)->merge($catalogue->keys())->unique()->diff($hidden->keys())->sort();
         $query = trim($request->string('q')->toString());
         $rows = [];
         $linked = [];
+        // A linked Infinity project stays in the builder. Don't rediscover it as a draft here.
+        foreach ($hidden as $domain => $deleted) {
+            if ($builder = $workspace->match($domain, $catalogue->get($domain)?->aliases ?? [])) {
+                $linked[] = $builder['slug'];
+            }
+        }
         $matches = fn (array $terms) => str_contains(strtolower(implode(' ', $terms)), strtolower($query));
         foreach ($domains as $domain) {
             $site = $catalogue->get($domain);
@@ -63,7 +72,7 @@ class SiteController
 
         return view('sites', [
             'rows' => $rows, 'query' => $query, 'total' => $total, 'drafts' => $drafts,
-            'nativeMode' => $nativeMode, 'hostError' => $hostError,
+            'nativeMode' => $nativeMode, 'hostError' => $hostError, 'archiveCount' => $archiveCount,
         ]);
     }
 
@@ -79,6 +88,9 @@ class SiteController
 
     public function show(Request $request, string $domain)
     {
+        if ($archive = $request->attributes->get('siteArchive')) {
+            return view('site-archived', ['archive' => $archive, 'domain' => $archive->domain]);
+        }
         if ($this->native->enabled()) {
             return $this->showNative($request, $domain);
         }

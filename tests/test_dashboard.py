@@ -258,6 +258,92 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(alice.post("/login", username="alice", password=password)[1], "/login")
         self.assertEqual(bob.request("/sites/beta.example")[0], 200)
 
+    def test_site_archive_and_delete(self):
+        op = self.sign_in()
+        domain = "alpha.example"
+        path = "/sites/" + domain
+        self.assertEqual(op.post("/sites", domain=domain, aliases="alias.example")[1], path)
+        op.post("/sites", domain="beta.example")
+        client, profile, _ = self.enroll_client(op, "alice", [domain, "beta.example"])
+        self.assertIn(b"Archive site", op.request(path)[2])
+        self.assertNotIn(b"Archive site", client.request(path)[2])
+        self.assertEqual(client.request("/sites/archived")[0], 403)
+        self.assertEqual(client.post(path + "/archive")[0], 403)
+        self.assertEqual(op.post("/sites/absent.example/archive")[0], 404)
+        self.assertEqual(op.request(path + "/archive", fields={})[0], 419)
+        self.assertEqual(op.post(path + "/archive/1", _method="DELETE", confirmation=domain)[0], 404)
+
+        self.assertEqual(op.post(path + "/archive")[1], "/")
+        self.assertEqual(op.post(path + "/archive")[0], 409)
+        self.assertNotIn(domain.encode(), op.request("/?q=alias.example")[2])
+        self.assertIn(domain.encode(), op.request("/sites/archived?q=ALIAS")[2])
+        self.assertNotIn(domain.encode(), op.request("/sites/archived?q=beta")[2])
+        self.assertNotIn(domain.encode(), client.request("/")[2])
+        self.assertEqual(client.request(path)[0], 404)
+        for user in (op, client):
+            self.assertEqual(user.post(path + "/action", operation="prepare")[0], 404)
+        self.assertIn(b"access paused", op.request(profile)[2])
+        self.assertIn(b"access paused", op.post(profile, _method="PUT", name="Alice",
+                                                **{"hosting[]": [domain, "beta.example"]})[2])
+        self.assertNotIn(domain.encode(), op.request("/clients/create")[2])
+        token = secrets.token_hex(32)
+        rejected = op.post("/transfers", token=token, destination=domain, mode="backup", size=12)
+        self.assertIn(b"Restore the archived site", rejected[2])
+        self.assertFalse((self.transfer_spool / "incoming" / (token + ".meta")).exists())
+        self.assertIn(b"already in use", op.post("/sites", domain="alias.example")[2])
+        body = op.request(path)[2]
+        self.assertNotIn(b"Prepare private site", body)
+        archive_id = re.search(rb'/restore/(\d+)"', body)[1].decode()
+        self.assertEqual(client.post(path + "/restore/" + archive_id)[0], 403)
+        self.assertEqual(op.post(path + "/restore/" + archive_id)[1], path)
+        self.assertEqual(client.request(path)[0], 200)
+        self.assertIn(domain.encode(), op.request("/?q=alias.example")[2])
+
+        op.post(path + "/archive")
+        delete = path + "/archive/"
+        current = re.search(rb'/restore/(\d+)"', op.request(path)[2])[1].decode()
+        self.assertNotEqual(current, archive_id)
+        self.assertEqual(op.post(delete + archive_id, _method="DELETE", confirmation=domain)[0], 404)
+        self.assertEqual(client.post(delete + current, _method="DELETE", confirmation=domain)[0], 403)
+        self.assertIn(b"exactly", op.post(delete + current, _method="DELETE", confirmation="beta.example")[2])
+        self.assertIn(b"Restore site", op.request(path)[2])
+        self.assertEqual(op.post(delete + current, _method="DELETE", confirmation=domain)[1], "/sites/archived")
+        self.assertEqual(op.request(path)[0], 404)
+        self.assertEqual(op.post(path + "/restore/" + current)[0], 404)
+        with sqlite3.connect(self.db) as db:
+            self.assertEqual(db.execute("SELECT domain FROM panel_site").fetchall(), [("beta.example",)])
+            self.assertEqual(json.loads(db.execute("SELECT hosting FROM pcp_clients").fetchone()[0]), ["beta.example"])
+        self.assertEqual(op.post("/sites", domain=domain)[1], path)
+        self.assertEqual(client.request(path)[0], 404)
+
+    def test_host_inventory_does_not_resurrect_archived_or_deleted_sites(self):
+        receipts = self.work / "receipts"
+        receipts.mkdir()
+        domain = "fixture.pcp.test"
+        path = "/sites/" + domain
+        receipt = receipts / (domain + ".json")
+        state = json.dumps(dict(php="8.3", webroot="public", user="fixture", certificate_expires="2030",
+                                active=None, releases=[], backups=[]))
+        receipt.write_text(state)
+        op = self.sign_in()
+        self.assertIn(domain.encode(), op.request("/")[2])
+        for action in ("restore", "delete"):
+            self.assertEqual(op.post(path + "/archive")[1], "/")
+            self.assertNotIn(domain.encode(), op.request("/")[2])
+            self.assertIn(domain.encode(), op.request("/sites/archived")[2])
+            archive_id = re.search(rb'/restore/(\d+)"', op.request(path)[2])[1].decode()
+            if action == "restore":
+                self.assertEqual(op.post(path + "/restore/" + archive_id)[1], path)
+            else:
+                self.assertEqual(op.post(path + "/archive/" + archive_id, _method="DELETE",
+                                         confirmation=domain)[1], "/sites/archived")
+                self.assertNotIn(domain.encode(), op.request("/")[2])
+                self.assertNotIn(domain.encode(), op.request("/sites/archived")[2])
+                self.assertEqual(op.request(path)[0], 404)
+                self.assertEqual(op.post("/sites", domain=domain)[1], path)
+            self.assertEqual(receipt.read_text(), state)
+            self.assertIn(domain.encode(), op.request("/")[2])
+
     def test_expired_client_setup(self):
         op = self.sign_in()
         reply = op.post("/clients", username="pending", name="Pending")
@@ -560,6 +646,10 @@ class DashboardTest(unittest.TestCase):
         refused = browser.post("/sites/unconfigured.example/native", key=key)[2]
         self.assertIn(b"outside the configured routes", refused)
         self.assertIsNone(operations.inspect("panel:1", "unconfigured.example")["operation"])
+        browser.post(site_path + "/archive")
+        self.assertEqual(browser.post(site_path + "/native", key=key)[0], 404)
+        self.assertNotIn(configured.encode(), browser.request("/?q=existing")[2])
+        self.assertIn(b"Restore site", browser.request(site_path)[2])
 
     def test_operator_access_revocation(self):
         browser = self.sign_in()

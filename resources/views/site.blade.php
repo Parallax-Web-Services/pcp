@@ -82,4 +82,5 @@
 @if($state['active'] ?? false)
   @include('schedules')
 @endif
+@include('partials.archive-site')
 @endsection

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ImportBatch;
 use App\Models\Site;
+use App\Models\SiteArchive;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Parallax\Infinity\Edition;
@@ -94,7 +95,8 @@ class InfinityWorkspace
         $user = auth()->user();
         $hosting = Site::query();
         if (! $user->is_staff) {
-            $hosting->whereIn('domain', $user->client->hosting);
+            $hosting->whereIn('domain', $user->client->hosting)
+                ->whereNotIn('domain', SiteArchive::select('domain'));
         }
         foreach ($hosting->get(['domain', 'aliases']) as $site) {
             if ($match = $this->match($site->domain, $site->aliases ?? [])) {

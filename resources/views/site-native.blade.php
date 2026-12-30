@@ -50,4 +50,7 @@
     </dl>
   </section>
 @endif
+@if($site || ($route['site'] ?? null))
+  @include('partials.archive-site')
+@endif
 @endsection

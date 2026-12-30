@@ -4,7 +4,7 @@
 <a class="back" href="{{ route('imports.show', isset($batch->document['sourceServer']) ? [$batch,'site'=>$domain] : [$batch]) }}">← Inventory review</a>
 <div class="heading">
   <div><p class="eyebrow">{{ $batch->document['source'] }} → Parallax CP</p><h1 class="site-name">{{ $domain }}</h1></div>
-  @if(config('pcp.native_socket') && $batch->applied_at)
+  @if(config('pcp.native_socket') && $batch->applied_at && !$deleted)
     <a class="button" href="{{ route('sites.show', $domain) }}">Open site</a>
   @endif
 </div>

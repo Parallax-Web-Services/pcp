@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ImportBatch;
+use App\Models\SiteArchive;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use RuntimeException;
@@ -119,6 +120,7 @@ class TransferQueue
                 abort_if($job['phase'] === 'failed', 409, $job['message']);
                 return ['offset'=>$job['size'], 'complete'=>true];
             }
+            SiteArchive::checkDestinations([$job['destination']]);
             $bytes = $file->getSize();
             abort_unless($bytes > 0 && $bytes <= self::CHUNK && $offset + $bytes <= $job['size'], 422, 'Invalid upload chunk.');
             $stream = fopen($this->path($id, 'upload'), 'c+b');
@@ -158,6 +160,9 @@ class TransferQueue
         $job = $this->job($id);
         if ($job['phase'] === 'queued' || $job['phase'] === 'running') { return; }
         abort_unless($job['phase'] === 'failed' && ($job['retryable'] ?? false), 409, 'There is no captured transfer to resume.');
+        if ($job['mode'] !== 'archive') {
+            SiteArchive::checkDestinations([$job['destination']]);
+        }
         touch($this->path($id,'retry'));
     }
 

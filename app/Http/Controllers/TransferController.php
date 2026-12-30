@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ImportBatch;
+use App\Models\SiteArchive;
 use App\Services\TransferQueue;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,6 +50,7 @@ class TransferController
             'destination'=>['nullable',...array_slice($this->hostname(),1)]]);
         $id=$data['token'];
         $target=$data['destination'] ?? (($data['mode'] === 'backup' ? 'restore-' : 'preview-').substr($id, 0, 12).'.pcp.test');
+        SiteArchive::checkDestinations([$target]);
         if ($data['mode'] === 'connected') {
             $data=$request->validate(['selection'=>['required','string','max:295','regex:/^[a-f0-9-]{36}\/[a-z0-9.-]+$/D']]);
             [$key,$domain]=explode('/',$data['selection'],2);
@@ -97,7 +99,11 @@ class TransferController
     {
         $this->enabled();
         $job=$this->queue->job($id);
-        return $request->expectsJson() ? response()->json($job) : view('transfer-status',compact('job'));
+        if ($request->expectsJson()) {
+            return response()->json($job);
+        }
+        $deleted = SiteArchive::onlyTrashed()->where('domain', $job['destination'])->exists();
+        return view('transfer-status', compact('job', 'deleted'));
     }
 
     public function retry(string $id)
@@ -116,6 +122,7 @@ class TransferController
             abort_unless(isset($batch->document['sourceServer']) && hash_equals(TransferQueue::reviewVersion($batch),$data['version']),409,'The review changed. Reload before starting.');
             $rows=collect($batch->document['sites'])->whereIn('decision.action',['migrate','archive']);
             abort_if($rows->isEmpty(),422,'Choose at least one site to migrate or archive.');
+            SiteArchive::checkDestinations($rows->where('decision.action', 'migrate')->pluck('domain')->all());
             foreach ($rows as $row) { abort_unless($this->queue->connection($batch->document['sourceServer'],$row['domain']),422,'A selected site is outside the connected source scope.'); }
             foreach ($rows as $row) { $this->queue->reviewed($batch,$row,$row['domain']); }
         },3);

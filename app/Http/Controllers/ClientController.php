@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Client;
 use App\Models\Operator;
 use App\Models\Site;
+use App\Models\SiteArchive;
 use App\Services\Hosting;
 use App\Services\InfinityWorkspace;
 use App\Services\NativeHosting;
@@ -34,14 +35,16 @@ class ClientController
         } catch (DomainException) {
             abort(503, 'The host inventory is unavailable. Try again before changing site access.');
         }
-        $hosting = Site::pluck('domain')->merge($domains)->unique()->sort()->values();
+        $paused = SiteArchive::whereIn('domain', $client?->hosting ?? [])->pluck('domain');
+        $hosting = Site::pluck('domain')->merge($domains)->diff(SiteArchive::withTrashed()->pluck('domain'))
+            ->merge($paused)->unique()->sort()->values();
         $workspace = app(InfinityWorkspace::class);
         $builders = $workspace->sites()->keyBy('grant');
 
         // Do not silently remove grants from another operator's workspace.
         abort_if($client && $client->builders && ! $workspace->allowed(), 403);
 
-        return compact('hosting', 'builders');
+        return compact('hosting', 'builders', 'paused');
     }
 
     public function create(Request $request)
@@ -74,6 +77,19 @@ class ClientController
         $client->builders = $data['builders'] ?? [];
     }
 
+    // Recheck grants under the write lock without holding it during the host inventory request.
+    private function saveAssignments(Client $client): void
+    {
+        $hidden = SiteArchive::withTrashed()->whereIn('domain', $client->hosting)->pluck('domain');
+        if ($hidden->isNotEmpty()) {
+            $existing = $client->exists ? Client::findOrFail($client->getKey())->hosting : [];
+            if ($hidden->diff($existing)->isNotEmpty()) {
+                throw ValidationException::withMessages(['hosting' => 'Site access changed. Reload this client and try again.']);
+            }
+        }
+        $client->save();
+    }
+
     public function store(Request $request)
     {
         $username = $request->validate([
@@ -95,7 +111,7 @@ class ClientController
             $user->save();
             $client->user_id = $user->id;
             $client->temporary_until = now()->addHours(48);
-            $client->save();
+            $this->saveAssignments($client);
         });
 
         return to_route('clients.edit', $client)->with('status', 'Client account created.')
@@ -105,7 +121,7 @@ class ClientController
     public function update(Request $request, Client $client)
     {
         $this->assignments($request, $client);
-        $client->save();
+        DB::transaction(fn () => $this->saveAssignments($client));
 
         return to_route('clients.edit', $client)->with('status', 'Client access updated.');
     }

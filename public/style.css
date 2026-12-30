@@ -376,3 +376,13 @@ details summary { cursor: pointer; font-weight: 650; }
   .client-directory td span { min-width:0; }
 }
 @media(max-width:380px){ .account span { display:none; } }
+
+/* Site archive */
+.archive-site { display:flex; align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap; }
+.archive-site > div { max-width:74ch; }
+.archive-site p { margin:7px 0 0; }
+.delete-site { border-color:#664053; overflow-wrap:anywhere; }
+.delete-site input { width:100%; margin-bottom:18px; }
+.delete-site button { color:#ffd0dc; border-color:#91435e; background:#401d2d; }
+.delete-site button:hover { background:#632439; }
+.delete-link { color:#ffaac1; padding:9px 4px; }

@@ -22,7 +22,7 @@
     <tbody>
     @foreach($batch->document['sites'] as $row)
       <tr>
-        <td>@if($batch->applied_at)<a class="domain" href="{{ route('sites.show', $row['domain']) }}">{{ $row['domain'] }}</a>@else<strong>{{ $row['domain'] }}</strong>@endif</td>
+        <td>@if($batch->applied_at && !$deleted->containsStrict($row['domain']))<a class="domain" href="{{ route('sites.show', $row['domain']) }}">{{ $row['domain'] }}</a>@else<strong>{{ $row['domain'] }}</strong>@endif</td>
         <td>{{ implode(', ', $row['aliases']) ?: '—' }}</td><td>{{ $row['phpVersion'] ?: 'Unspecified' }}</td>
         <td><a href="{{ route('imports.checklist', [$batch, $row['domain']]) }}">Site checklist</a></td>
       </tr>

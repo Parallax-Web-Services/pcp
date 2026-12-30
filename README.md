@@ -8,6 +8,14 @@ A free, open-source hosting control panel built around a Laravel control surface
 
 **Infinity Builder** runs inside the operator dashboard. **Fellowship** is the church edition. Open a project from Infinity Builder, the Sites directory or a matching Parachute review. The editor shares drafts, private media and versions with the builder installation. [Connect an Infinity workspace](docs/INFINITY.md).
 
+## Archive or delete a site
+
+Operators can open a domain in **Sites** and choose **Archive site**. Find it again under **Sites → Archived** by domain or alias. Archiving pauses client hosting access and hides the site from the main directory. **Restore** brings back the entry and any remaining assignments.
+
+To remove an archived entry permanently, select **Delete…**, type the exact primary domain and choose **Delete from PCP**. This deletes its directory settings and client hosting assignments. PCP remembers the domain to keep host discovery from recreating the entry. **Add site** can reconnect the domain later with fresh settings.
+
+Both actions leave the running website, jobs, files, databases, backups, DNS, import history and Infinity projects alone. Archiving in Sites is separate from creating a Parachute backup. Apply the database migrations before serving an upgraded panel.
+
 ## Run the dashboard locally
 
 Use PHP 8.3+ with PDO SQLite and ZIP, Composer, and Python 3.10+ with SQLite. Run these commands from the source checkout. The operator password prints once and the server listens on loopback.
