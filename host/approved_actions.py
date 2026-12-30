@@ -17,11 +17,11 @@ DNS_HOOK = "/etc/parallax-cp/set-dns-address"
 DOMAIN = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 
-def trusted(path):
+def trusted(path, *, directory=False):
     for entry in (path, *path.parents):
         info = entry.lstat()
-        if (info.st_uid or info.st_mode & 0o022 or
-                not (stat.S_ISREG(info.st_mode) if entry == path else stat.S_ISDIR(info.st_mode))):
+        expected = stat.S_ISDIR if directory or entry != path else stat.S_ISREG
+        if info.st_uid or info.st_mode & 0o022 or not expected(info.st_mode):
             raise ValueError("Host policy is not protected")
 
 

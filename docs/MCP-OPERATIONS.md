@@ -44,3 +44,31 @@ systemctl enable --now pcp-approved-actions.socket
 ```
 
 Set `PCP_ACTION_SOCKET=/run/pcp-approved-actions.sock` in the panel environment and reload the panel configuration. Test on a dedicated non-customer site. Commands have an 80-second timeout and may already have changed host state if they time out. To withdraw access, unset the panel setting, reload configuration and disable the socket. Review any work already running.
+
+## Stage a static Infinity release
+
+A host administrator can turn one approved Slipstream ZIP into the same Git bundle the deployment adapter accepts. Staging leaves the active site alone. Only the local host CLI can stage a build. The MCP client and dashboard cannot supply an artifact URL, token or destination path.
+
+1. Choose a prepared hosting record intended for static content. Check its webroot and currently installed release in **Sites → Deployments**. Save the full active hash from `parallax-cp status festival.example` before deploying. A first release has no previous version to recover.
+2. Install the reviewed Slipstream `tools/infinity-release/install.py` as `/opt/infinity-release/install.py` on the host. Use a root-owned file and real directories without group or other write access. Create the protected directory `/var/lib/parallax-cp-host/approved-bundles/festival.example` as root with mode 0700. Substitute the stable hosting record for the example name.
+3. Add the reviewed build to that record in `/etc/parallax-cp/approved-actions.json`. Keep the other policy entries. Copy the build ID, source revision and ZIP SHA-256 from the release approval. The example values are placeholders.
+
+```json
+{
+  "festival.example": {
+    "deploy": true,
+    "infinity-static": {
+      "origin": "https://ci.example",
+      "build": "42",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    }
+  }
+}
+```
+
+4. Inject a short-lived token scoped to that build as `SLIPSTREAM_RELEASE_TOKEN` in the host administrator's environment. Keep the token out of arguments, policy and logs. Run `parallax-cp stage-infinity festival.example` with shell tracing off and remove the token from the environment afterward. The installer verifies both response headers and the ZIP digest, checks the archive and extracts it privately. The build needs a nonempty root `index.html`. PCP wraps the files in the configured document root. The commit records the site and approval.
+5. Compare the staged receipt with the approval. Submit the returned **release** hash to `pcp_request_deploy` for this hosting record. **revision** identifies the original source. Verify the active release again in **Approvals**. Approval installs and switches the site. Check the served content and a known asset immediately. PCP does not automatically roll back a failed health check.
+6. To recover an installed version, submit its full hash to `pcp_request_release`, approve the switch and verify the site again. If a bundle should no longer be eligible for deployment, remove it from the protected staging directory. Changing a build approval only changes future staging.
+
+For a local rehearsal, set `PCP_TEST_INFINITY_INSTALLER` to a reviewed copy of Slipstream's installer and run `python3 -B -m unittest discover -s tests -p test_infinity_stage.py -v`. The integration test uses a temporary host tree and a loopback server.

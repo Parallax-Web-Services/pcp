@@ -41,6 +41,8 @@ def parser():
     p.add_argument("domain")
     p.add_argument("bundle")
     p.add_argument("release")
+    p = subs.add_parser("stage-infinity", help="Stage the approved static Infinity build without activating it")
+    p.add_argument("domain")
     p = subs.add_parser("activate", help="Activate an already installed release")
     p.add_argument("domain")
     p.add_argument("release")
@@ -171,6 +173,10 @@ def main():
         if a.action == "import-cpanel":
             check_domain(a.domain)
             print(json.dumps(transfer_site(a), indent=2))
+            return 0
+        if a.action == "stage-infinity":
+            from infinity_stage import stage
+            print(json.dumps(stage(a.domain), indent=2))
             return 0
         with (ROOT / "operations.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
