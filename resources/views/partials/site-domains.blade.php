@@ -1,7 +1,7 @@
 <section class="card directory domain-list" aria-label="Site domains">
   <div class="toolbar">
     <h2>Domains <small>{{ count($names['indexDomains']) }}</small></h2>
-    <span class="hint">Each domain and alias has its own destination check.</span>
+    <span class="hint">Check each name separately, including www.</span>
   </div>
   <table>
     <thead><tr><th>Domain</th><th>Destination</th>@if(auth()->user()->is_staff)<th>Manage</th>@endif</tr></thead>
@@ -11,6 +11,9 @@
         <tr>
           <td>
             <div class="site-domain"><strong>{{ $hostname }}</strong><x-public-site :domain="$hostname" compact/></div>
+            @if(\App\Services\SiteDns::publicName($hostname))
+              <button type="button" data-dns-setup="{{ $hostname }}" aria-label="Set up DNS for {{ $hostname }}" aria-haspopup="dialog" hidden>Set up DNS</button>
+            @endif
             @if($primary)<span class="pill prepared">Primary</span>@endif
             @if(! $primary && ! in_array($hostname, $names['indexDomains'], true))<small class="muted">Alias</small>@endif
             @if($hostname === $domain && count($names['domains']) > 1)<small class="muted">Hosting record</small>@endif
@@ -49,10 +52,24 @@
   </table>
   <p class="foot">The primary domain appears in Sites and opens from View site. Hosting actions and releases stay with {{ $domain }}.</p>
 </section>
+<dialog id="dns-setup" aria-labelledby="dns-host">
+  <form method="dialog">
+    <span class="eyebrow">Website DNS</span>
+    <button>Close</button>
+  </form>
+  <h2 id="dns-host"></h2>
+  <p class="hint">Confirm ownership and site readiness first. This guide makes no DNS changes.</p>
+  <div data-dns-plan aria-live="polite"></div>
+  <p class="hint">Keep MX, TXT and mail records intact. Check if mail uses this address.</p>
+  <footer>
+    <small class="muted" data-checked></small>
+    <button type="button" class="primary" data-check-again><x-icon name="refresh"/> Recheck DNS and HTTPS</button>
+  </footer>
+</dialog>
 @if(auth()->user()->is_staff)
   <section class="card padded domain-add">
     <h2>Add a domain</h2>
-    <p class="hint">Link another name to this site for all assigned clients. DNS, certificates and web routing stay unchanged.</p>
+    <p class="hint">Want www too? Add it here first. All assigned clients will see the new name. DNS, certificates and web routing stay unchanged.</p>
     <form method="post" action="{{ route('sites.domains', $domain) }}">
       @csrf
       <label for="additional-hostname">Domain or subdomain</label>

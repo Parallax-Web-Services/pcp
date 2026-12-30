@@ -35,6 +35,11 @@ class SiteDomainTests(unittest.TestCase):
             self.assertIn(b"Domains <small>2</small>", details)
             self.assertIn(b"/dns?hostname=www.church.com", details)
             self.assertIn(b"/dns?hostname=www.church.org", details)
+            self.assertEqual(details.count(b'data-dns-setup="'), 4)
+            self.assertIn(b'data-dns-setup="church.org"', details)
+            self.assertIn(b'data-dns-setup="www.church.org"', details)
+            self.assertIn(b'Keep MX, TXT and mail records intact.', details)
+            self.assertNotIn(b'data-dns-setup=', listing)
         op.post(site + "/domains", operation="primary", hostname="www.church.org")
         listing = op.request("/")[2]
         self.assertIn(b">www.church.org</a>", listing)

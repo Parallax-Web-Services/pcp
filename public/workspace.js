@@ -75,7 +75,107 @@
         container.replaceChildren(info, facts);
     }
 
+    // Use only the authorized check for this exact hostname, even for www and its bare name.
+    const setup = document.querySelector('#dns-setup');
+    const results = new WeakMap();
+    let selected;
+    function renderSetup() {
+        const host = setup.querySelector('#dns-host').textContent;
+        const plan = setup.querySelector('[data-dns-plan]');
+        plan.replaceChildren();
+        const message = text => {
+            const p = document.createElement('p');
+            p.textContent = text;
+            plan.append(p);
+        };
+        const field = (label, value) => {
+            const row = document.createElement('div');
+            row.className = 'dns-value';
+            const key = document.createElement('strong');
+            key.textContent = label;
+            const code = document.createElement('code');
+            code.textContent = value;
+            const copy = document.createElement('button');
+            copy.type = 'button';
+            copy.textContent = 'Copy';
+            copy.setAttribute('aria-label', 'Copy ' + label + ' ' + value);
+            copy.onclick = async () => {
+                try {
+                    await navigator.clipboard.writeText(value);
+                    copy.textContent = 'Copied';
+                } catch {
+                    window.getSelection().selectAllChildren(code);
+                    copy.textContent = 'Selected';
+                }
+            };
+            row.append(key, code, copy);
+            plan.append(row);
+        };
+        const data = results.get(selected);
+        setup.querySelector('[data-check-again]').disabled = !data;
+        setup.querySelector('[data-checked]').textContent = data?.checkedAt
+            ? 'Checked ' + new Date(data.checkedAt).toLocaleString() : '';
+        if (!data) return message('Checking public DNS…');
+        const dest = data.destination || {};
+        const status = dest.displayStatus || data.state;
+        if (!['resolved', 'empty', 'missing'].includes(data.state) || status === 'unavailable')
+            return message(explanations[status] || explanations.unknown);
+        if (!dest.expected?.length)
+            return message('No confirmed destination. Ask the hosting operator to select a node with public addresses.');
+
+        const aliases = new Set(Object.values(data.responses || {}).flatMap(
+            answer => [answer.A?.cnames?.[0], answer.AAAA?.cnames?.[0]].filter(Boolean)
+        ));
+        const current = data.addresses || [];
+        const unexpected = current.filter(ip => !dest.expected.includes(ip));
+        if (aliases.size) message('CNAME points to ' + [...aliases].join(', ') + '. Do not add address records beside it.');
+        if (current.length && !unexpected.length) {
+            message('DNS points to the expected addresses. Keep the current records.');
+            message(explanations[status] || explanations.unknown);
+            const expires = (dest.https || []).map(probe => Date.parse(probe.certificateExpiresAt));
+            if (expires.length === current.length && expires.every(Number.isFinite)) {
+                const first = Math.min(...expires);
+                message((first <= Date.now() ? 'Certificate expired ' : 'Earliest certificate expiry ') +
+                    new Date(first).toISOString().slice(0, 10) + ' UTC.');
+            }
+            return;
+        }
+        if (aliases.size) return message('Confirm the alias target with your DNS provider before changing it.');
+
+        const type = ip => ip.includes(':') ? 'AAAA' : 'A';
+        if (unexpected.length) {
+            message('Review these answers for a previous host or proxy before switching traffic.');
+            for (const ip of unexpected) message(type(ip) + ' · ' + ip);
+        }
+        // No public-suffix guessing. Specify exactly which zone makes the shorthand correct.
+        const www = host.startsWith('www.');
+        const zone = www ? host.slice(4) : host;
+        message('Use the short name only if your provider adds .' + zone + ' for you.');
+        field('Short', www ? 'www' : '@');
+        field('Full', host);
+        message(unexpected.length ? 'Keep matches. Replace only confirmed old web addresses.' : 'Add these records at your DNS provider.');
+        for (const ip of dest.expected) field(type(ip), ip);
+        message('Save, then recheck. HTTPS runs once DNS matches.');
+    }
+    if (setup) {
+        for (const button of document.querySelectorAll('[data-dns-setup]')) {
+            const box = button.closest('tr').querySelector('[data-dns-url]');
+            button.hidden = false;
+            button.onclick = () => {
+                selected = box;
+                setup.querySelector('#dns-host').textContent = button.dataset.dnsSetup;
+                renderSetup();
+                setup.showModal();
+            };
+        }
+        setup.querySelector('[data-check-again]').onclick = () => check(selected, true);
+    }
+
     function present(box, data) {
+        if (setup) {
+            results.set(box, data);
+            if (box === selected) renderSetup();
+        }
         const badge = box.querySelector('[data-dns-state]');
         const ips = data.addresses || [];
         const dest = data.destination || {};
@@ -117,6 +217,10 @@
 
     async function check(box, refresh = false) {
         if (box.getAttribute('aria-busy') === 'true') return;
+        if (setup && refresh) {
+            results.delete(box);
+            if (box === selected) renderSetup();
+        }
         const button = box.querySelector('[data-recheck]');
         button.hidden = false;
         button.disabled = true;

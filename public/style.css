@@ -571,6 +571,18 @@ details summary { cursor: pointer; font-weight: 650; }
 .domain-list .site-domain { overflow-wrap:anywhere; }
 .domain-list .site-domain strong { min-width:0; }
 .domain-list .pill { margin-right:6px; }
+.domain-list [data-dns-setup][hidden] { display:none; }
+.domain-list [data-dns-setup] { color:var(--link); background:none; border:0; padding:4px 0; min-height:32px; margin-right:8px; text-decoration:underline; text-underline-offset:3px; }
+#dns-setup { width:min(550px,94vw); padding:clamp(15px,4vw,26px); color:var(--text); background:var(--panel); border:1px solid var(--edge); border-radius:16px; overflow-wrap:anywhere; }
+#dns-setup::backdrop { background:#05040cc9; }
+#dns-setup form, #dns-setup footer, #dns-setup .dns-value { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+#dns-setup form button, #dns-setup .dns-value button { min-height:34px; padding:5px 10px; flex:none; }
+#dns-setup footer { flex-wrap:wrap; margin-top:18px; }
+#dns-setup p { font-size:14px; margin:8px 0; }
+#dns-setup .dns-value { border-bottom:1px solid var(--line); padding:5px 0; }
+#dns-setup .dns-value strong { flex:0 0 40px; font-size:13px; }
+#dns-setup .dns-value code { margin-right:auto; user-select:all; font-size:13px; }
+#dns-setup [data-dns-plan] { background:var(--raised); padding:8px 14px; border:1px solid var(--line); border-radius:10px; }
 .domain-actions { gap:10px 16px; }
 .domain-actions a, .domain-actions summary { font-size:13px; font-weight:650; }
 .domain-actions summary { color:#ffb0bd; cursor:pointer; }

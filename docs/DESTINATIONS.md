@@ -42,4 +42,12 @@ Green indicates a successful local match. On shared addresses an IP match alone 
 
 Assigned clients can view and refresh their own site results. Only operators can edit expectations or view the cloud inventory. Archiving preserves expectations. Removing a domain clears its check. Deleting a site from the panel clears all its checks.
 
+### Connect a domain
+
+In **Domains**, select **Set up DNS** for each attached name. An operator must attach `www` separately if the site will use it. Confirm the owner has authorized the change and the server is ready to serve that name. The panel reads public records and never writes to a DNS provider or issues certificates.
+
+Use the provider’s DNS editor. For example, in the `example.org` zone the root name is usually `@` and the host for `www.example.org` is `www`. Check the zone before using either shortcut. Copy the A and AAAA values shown for that specific hostname. If the address already matches, leave it alone. Check for proxies and CNAMEs before replacing old addresses. Keep mail records intact and verify whether an MX record depends on a web address.
+
+Select **Recheck DNS and HTTPS** after saving. Incomplete results need another check. If a destination is missing, review **Edit check** and **Cloud nodes**. A successful HTTPS response describes the name and addresses tested at the displayed time. It cannot prove ownership or identify a release.
+
 See [fleet reporting](FLEET.md) for evidence about shared ingress, certificate expiry and optional peer inventory.
