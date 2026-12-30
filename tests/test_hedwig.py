@@ -1,5 +1,6 @@
 """Exercise the operator dashboard, the private import pipe and Postfix parsing."""
 
+import hmac
 import json
 import os
 import re
@@ -54,6 +55,29 @@ class HedwigTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0 if ok else 1, result.stdout)
         self.assertNotIn(b"reader@", result.stdout + result.stderr)
         return result.stdout
+
+    def test_signed_collector_is_sessionless_versioned_and_replay_safe(self):
+        key = b"d" * 64
+        key_file = self.work / "key"
+        key_file.write_bytes(key)
+        self.start_dashboard(dict(self.env, PCP_HEDWIG_KEY_FILE=str(key_file)))
+        browser = panel.Browser(self.base)
+        sample = self.data()
+
+        def send(data, signing_key=key):
+            raw = json.dumps(data).encode()
+            return browser.request("/hedwig/collect", data=raw, headers={
+                "Content-Type": "application/octet-stream",
+                "X-Hedwig-Signature": hmac.digest(signing_key, raw, "sha256").hex(),
+            })[0]
+
+        self.assertEqual(send(sample, b"bad"), 403)
+        self.assertEqual(send(dict(sample, checked=int(time.time()) - 600)), 422)
+        self.assertEqual(send(sample), 204)
+        self.assertEqual(send(sample), 204)
+        self.assertEqual(len(browser.jar), 0)
+        with sqlite3.connect(self.db) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM hedwig_events").fetchone()[0], 5)
 
     def test_role_csrf_and_host_boundary(self):
         browser = panel.Browser(self.base)

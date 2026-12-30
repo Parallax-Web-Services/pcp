@@ -28,6 +28,12 @@ For continuous collection, run every minute with a non-overlapping job. Substitu
 * * * * * cd /opt/pcp && /usr/bin/flock -n storage/hedwig.lock /usr/bin/php artisan pcp:hedwig-sync --ssh=alpha
 ```
 
+### Publish from the mail host
+
+As an alternative to polling, use the [service and timer](../deploy/hedwig) on the mail host. Install `host/hedwig.py` at `/opt/parallax/hedwig/hedwig.py` as root, and set the service’s target hostname to the HTTPS panel origin. Provision the same private 64-character lowercase hexadecimal key from 32 random bytes at `/etc/hedwig/hedwig.key` on the sender and `/etc/parallax-cp/hedwig.key` on PCP. Keep the sender file root-only and allow only root and the panel service to read the receiver file. The latter path can be overridden with `PCP_HEDWIG_KEY_FILE`. The endpoint is disabled without this file.
+
+Install the units under `/etc/systemd/system`, run `systemctl daemon-reload` and `systemctl start pcp-hedwig.service`, then check the new snapshot before enabling `pcp-hedwig.timer`. The timer uses a dynamic service user with journal access. The credential authorizes only signed snapshots for the configured host. The receiver accepts snapshots within five minutes and rejects stale or superseded samples. The collector advances its checkpoint only after HTTP 204. Disable the timer and remove the receiver key to revoke access. Use one collection method per host.
+
 **Reload status** reads the last imported sample. Samples over five minutes old lose their live metrics. Missing queue data is displayed as unavailable. An empty queue has a measured count of zero. **Recheck DNS** refreshes the five-minute DNS cache. SPF, DKIM and DMARC show record presence only. Verify alignment with a signed delivery test before sending.
 
 ## Trace a message
@@ -39,6 +45,6 @@ Open **Message log** and enter an exact queue ID, Message-ID, sender, recipient,
 - Bounces, policy rejections, expiration and queue removal have separate events. A pre-queue rejection gets an individual reference. Enable long Postfix queue IDs to avoid correlating reused short IDs within retention.
 - The collector reads conventional Postfix cleanup, qmgr, smtp, smtpd, submission/smtpd and smtps/smtpd journal identifiers. Confirm journal visibility and retention on the host. Custom syslog names or file-only logging require an adapter. Events outside Postfix, including an application failing before submission, mailbox complaints, opens and clicks, require separate sources.
 
-The initial import covers the previous day. Later runs resume from the last journal check, overlap by a second and deduplicate events. A busy journal is read in shorter windows of up to 20,000 rows. Run the sync again while the dashboard shows a backlog. Monitor nonzero exits and stale samples. A failed import leaves the previous snapshot in place.
+The initial import covers the previous day. Later runs resume from the last journal check, overlap by one second and deduplicate events. A busy journal is read in shorter windows of up to 4,000 rows. Run the sync again while the dashboard shows a backlog. Monitor nonzero exits and stale samples. A failed import leaves the previous snapshot in place.
 
 PCP keeps a rolling 30-day history and prunes it during sync. Mailbox addresses pass through the private import pipe and are converted to keyed hashes and domains before database storage. Exact search uses an encrypted session value. Keep the application key stable. The panel retains Message-IDs, queue IDs and structured delivery diagnostics. It discards raw SMTP replies, authentication details, subjects and bodies. Protect the database and any exports as private operational records.

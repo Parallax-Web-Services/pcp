@@ -1,6 +1,8 @@
 """Read a dedicated Postfix host for pcp:hedwig-sync. Output is a private pipe."""
 
 import argparse
+import hmac
+import http.client
 import json
 import os
 from pathlib import Path
@@ -92,9 +94,9 @@ def journal(since, until):
     while True:
         lines = read("journalctl", "--quiet", "--no-pager", "-o", "json",
                      "--output-fields=MESSAGE,SYSLOG_IDENTIFIER", "--since=@" + str(since),
-                     "--until=@" + str(until), "-n", "20001",
+                     "--until=@" + str(until), "-n", "4001",
                      *["--identifier=postfix/" + name for name in services])
-        if lines is None or len(lines) <= 20000:
+        if lines is None or len(lines) <= 4000:
             return lines, until
         if until - since <= 2:
             raise ValueError("Journal window too large.")
@@ -124,11 +126,44 @@ def collect(since):
     }
 
 
+def publish(host):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,252}", host):
+        raise ValueError("Invalid destination.")
+    key = (Path(os.environ["CREDENTIALS_DIRECTORY"]) / "hedwig.key").read_bytes().strip()
+    if not re.fullmatch(rb"[a-f0-9]{64}", key):
+        raise ValueError("Invalid signing key.")
+    checkpoint = Path(os.environ["STATE_DIRECTORY"]) / "through"
+    now = int(time.time())
+    last = int(checkpoint.read_text()) if checkpoint.exists() else now - 86400
+    sample = collect(max(now - 30 * 86400, last - 1))
+    body = json.dumps(sample, separators=(",", ":")).encode()
+    signature = hmac.digest(key, body, "sha256").hex()
+    conn = http.client.HTTPSConnection(host, timeout=30)
+    try:
+        conn.request("POST", "/hedwig/collect", body=body, headers={
+            "Content-Type": "application/octet-stream", "X-Hedwig-Signature": signature,
+        })
+        if conn.getresponse().status != 204:
+            raise ValueError("PCP rejected the sample.")
+    finally:
+        conn.close()
+    if sample["journal"]:
+        pending = checkpoint.with_suffix(".new")
+        pending.write_text(str(sample["through"]))
+        pending.replace(checkpoint)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ssh", help="SSH host alias for a remote collector")
-    parser.add_argument("--since", type=int, required=True)
+    parser.add_argument("--since", type=int)
+    parser.add_argument("--publish", help="Publish a signed sample to this PCP hostname")
     args = parser.parse_args()
+    if args.publish:
+        publish(args.publish)
+        return
+    if args.since is None:
+        parser.error("Supply --since for the private import pipe.")
     if sys.stdout.isatty():
         sys.exit("Use the PCP sync command. Output can contain envelope addresses.")
     if args.ssh:
@@ -147,5 +182,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+    except (OSError, http.client.HTTPException, subprocess.SubprocessError, ValueError, KeyError, TypeError):
         sys.exit("HEDWIG check failed.")

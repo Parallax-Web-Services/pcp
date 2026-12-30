@@ -83,3 +83,8 @@ Route::middleware(['auth', \App\Http\Middleware\PanelAccount::class, 'operator']
         Route::post('/sites/{domain}', [ImportController::class, 'saveChecklist'])->name('imports.checklist.save');
     });
 });
+
+// The pilot's nginx allowlist sends all additional assets to Laravel.
+Route::get('/hedwig.css', [\App\Http\Controllers\HedwigController::class, 'stylesheet'])->withoutMiddleware('web');
+Route::post('/hedwig/collect', \App\Http\Controllers\HedwigIngestController::class)
+    ->withoutMiddleware('web')->middleware('throttle:30,1,hedwig-collect');
