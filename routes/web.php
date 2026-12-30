@@ -55,6 +55,14 @@ Route::middleware(['auth', \App\Http\Middleware\PanelAccount::class, 'operator']
         Route::post('/{client}/reset', 'reset')->name('reset');
     });
     Route::get('/hosting-plan', [HostingPlanController::class, 'show'])->name('hosting-plan.show');
+    Route::prefix('hedwig')->name('hedwig.')->controller(\App\Http\Controllers\HedwigController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/dns', 'refresh')->middleware('throttle:6,1')->name('dns');
+        Route::get('/events', 'events')->name('events');
+        Route::get('/events.csv', 'events')->middleware('throttle:10,1')->name('export');
+        Route::post('/search', 'search')->middleware('throttle:60,1')->name('search');
+        Route::get('/messages/{queue}', 'message')->where('queue', '[a-zA-Z0-9-]{5,40}')->name('message');
+    });
     Route::post('/hosting-plan', [HostingPlanController::class, 'preview'])->name('hosting-plan.preview');
     Route::get('/imports', [ImportController::class, 'index'])->name('imports.index');
     Route::post('/imports', [ImportController::class, 'store'])->name('imports.store');
