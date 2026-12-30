@@ -1,5 +1,5 @@
 @extends('layout')
-@section('title', 'Infinity Builder · Parallax CP')
+@section('title', 'Infinity Builder')
 @section('body')
 <div class="heading">
   <h1>Infinity Builder</h1>

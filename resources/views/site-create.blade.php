@@ -1,5 +1,5 @@
 @extends('layout')
-@section('title', 'Add site · Parallax CP')
+@section('title', 'Add site')
 @section('body')
 <div class="add-site">
   <a class="back" href="{{ route('sites.index') }}">← Sites</a>
@@ -23,7 +23,7 @@
     </form>
     <aside class="add-site-note">
       <h2>What happens next?</h2>
-      <p>PCP adds this site to your directory. You can then {{ $nativeMode ? 'review its Aperture route' : 'prepare private hosting and choose a document root' }}.</p>
+      <p>{{ $panelBrand->shortName }} adds this site to your directory. You can then {{ $nativeMode ? 'review its Aperture route' : 'prepare private hosting and choose a document root' }}.</p>
       <p>Adding a site leaves DNS and public traffic unchanged.</p>
       <a href="{{ route('imports.index') }}">Import an existing site instead</a>
     </aside>

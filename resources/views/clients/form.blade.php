@@ -1,5 +1,5 @@
 @extends('layout')
-@section('title', ($client?->name ?? 'Add client').' · Parallax CP')
+@section('title', ($client?->name ?? 'Add client'))
 @section('body')
 <a class="back" href="{{ route('clients.index') }}">← Clients</a>
 <div class="heading">
@@ -30,7 +30,7 @@
         <input id="username" value="{{ $client->user->username }}" readonly>
       @else
         <input id="username" name="username" required maxlength="100" value="{{ old('username') }}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="username-help">
-        <p class="hint" id="username-help">Use a username or email address without spaces. PCP will generate a temporary password.</p>
+        <p class="hint" id="username-help">Use a username or email address without spaces. {{ $panelBrand->shortName }} will generate a temporary password.</p>
       @endif
       <p class="hint">Clients choose a password at first sign-in. Only operators can add sites, manage accounts or run imports.</p>
     </section>

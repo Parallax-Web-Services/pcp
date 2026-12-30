@@ -5,8 +5,8 @@
         <x-icon name="globe"/> {{ $user->is_staff ? 'Sites' : 'My sites' }}
       </a>
       @if($user->is_staff)
-        <a href="{{ route('hosting-plan.show') }}" @if(request()->routeIs('hosting-plan.*')) aria-current="page" @endif>
-          <x-icon name="server"/> <span>Servers<small>Aperture plan</small></span>
+        <a href="{{ route('nodes.index') }}" @if(request()->routeIs('nodes.*','hosting-plan.*')) aria-current="page" @endif>
+          <x-icon name="server"/> <span>Servers<small>Nodes &amp; Aperture</small></span>
         </a>
         <a href="{{ route('clients.index') }}" @if(request()->routeIs('clients.*')) aria-current="page" @endif>
           <x-icon name="users"/> Clients
@@ -21,6 +21,11 @@
       @if(app(\App\Services\InfinityWorkspace::class)->allowed())
         <a href="{{ route('infinity.index') }}" @if(request()->routeIs('infinity.*')) aria-current="page" @endif>
           <x-icon name="infinity"/> Infinity Builder
+        </a>
+      @endif
+      @if($user->is_staff)
+        <a href="{{ route('branding.edit') }}" @if(request()->routeIs('branding.*','kits.*')) aria-current="page" @endif>
+          <x-icon name="palette"/> Branding
         </a>
       @endif
       @unless($user->is_staff)

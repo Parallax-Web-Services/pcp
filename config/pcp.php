@@ -2,6 +2,7 @@
 
 return [
     'hostname' => env('PCP_PUBLIC_HOST'),
+    'directory' => env('PCP_DIRECTORY_FILE', '/etc/parallax-cp/directory.json'),
     'gateway' => env('PCP_GATEWAY'),
     'receipts' => env('PCP_HOST_RECEIPTS', '/var/lib/parallax-cp-host/status'),
     'transfers' => env('PCP_TRANSFER_SPOOL', '/var/spool/parallax-cp-transfers'),

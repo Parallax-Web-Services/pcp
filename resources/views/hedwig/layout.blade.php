@@ -1,5 +1,5 @@
 @extends('layout')
-@section('title', 'HEDWIG · Parallax Control Panel')
+@section('title', 'HEDWIG')
 @section('body')
 <div class="hw">
   <div class="hw-title">

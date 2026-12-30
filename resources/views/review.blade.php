@@ -1,9 +1,9 @@
 @extends('layout')
-@section('title', 'Review inventory · Parallax CP')
+@section('title', 'Review inventory')
 @section('body')
 <a class="back" href="{{ route('imports.index') }}">← Parachute imports</a>
 <div class="heading">
-  <div><p class="eyebrow">{{ $batch->document['source'] }} → Parallax CP</p><h1>Review inventory</h1></div>
+  <div><p class="eyebrow">{{ $batch->document['source'] }} → {{ $panelBrand->title }}</p><h1>Review inventory</h1></div>
   <a class="button" href="{{ route('imports.download', $batch) }}">Download manifest</a>
 </div>
 @if($batch->document['additionalPagesAdvertised'])<p class="notice">The source advertises another page. This inventory covers only the records in this file.</p>@endif

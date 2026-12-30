@@ -1,5 +1,5 @@
 @extends('layout')
-@section('title','Transfer a cPanel website · Parallax CP')
+@section('title','Transfer a cPanel website')
 @section('body')
 <div class="transfer-shell"><a class="back icon-link" href="{{ route('imports.index') }}"><x-icon name="left"/> Parachute imports</a>
 <header class="review-heading"><div><p class="eyebrow"><x-icon name="shield"/> Private transfer</p><h1>{{ $mode==='backup' ? 'Restore a backup' : 'Transfer a live account' }}</h1></div></header>
@@ -26,7 +26,7 @@
   </fieldset>
 @endif
 <label>Private destination hostname (optional)<input name="destination" value="{{ old('destination') }}" placeholder="Generate a private hostname"></label>
-<p class="hint">PCP creates a fresh private hostname unless you enter one. Public DNS is managed separately.</p>
+<p class="hint">{{ $panelBrand->shortName }} creates a fresh private hostname unless you enter one. Public DNS is managed separately.</p>
 <details class="fold" data-source-options><summary><x-icon name="database"/>Source directory and database <x-icon name="down"/></summary><div class="fold-body">
   @if($mode==='backup')<label>Original domain, if missing from the backup<input name="source" value="{{ old('source') }}"></label>@endif
   <label>Document root<input name="documentRoot" value="{{ old('documentRoot','public_html') }}"></label>

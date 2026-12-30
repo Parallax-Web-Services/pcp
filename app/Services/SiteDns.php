@@ -8,6 +8,8 @@ use Symfony\Component\Process\Process;
 
 class SiteDns
 {
+    public function __construct(private NodeDirectory $directory) {}
+
     public static function publicName(string $domain): bool
     {
         return filter_var($domain, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
@@ -21,22 +23,27 @@ class SiteDns
             return ['state' => 'private'];
         }
 
-        $key = 'pcp.web-dns.'.$domain;
+        $payload = json_encode([
+            'name' => $domain, 'target' => $this->directory->target($domain),
+            'nodes' => $this->directory->nodes($refresh),
+        ], JSON_THROW_ON_ERROR);
+        $key = 'pcp.destination.'.hash('sha256', $payload);
         if (! $refresh && ($result = Cache::get($key))) {
             return $result;
         }
 
         $process = new Process(['/usr/bin/python3', '-I', base_path('panel/dns_review.py'), '--web']);
         try {
-            $process->setTimeout(8)->setInput(json_encode($domain, JSON_THROW_ON_ERROR))->run();
+            $process->setTimeout(12)->setInput($payload)->run();
         } catch (ProcessTimedOutException) {
             return ['state' => 'unknown'];
         }
         $result = $process->isSuccessful() ? json_decode($process->getOutput(), true) : null;
-        if (! isset($result['state'])) {
+        if (! isset($result['destination']['status'])) {
             return ['state' => 'unknown'];
         }
-        Cache::put($key, $result, $result['state'] === 'resolved' ? 300 : 30);
+        $healthy = in_array($result['destination']['status'], ['match', 'redirect', 'site_match', 'shared', 'redirect_seen'], true);
+        Cache::put($key, $result, $healthy ? 300 : 30);
 
         return $result;
     }

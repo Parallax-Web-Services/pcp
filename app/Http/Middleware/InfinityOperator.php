@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\InfinityWorkspace;
+use App\Services\PanelBrand;
 use Closure;
 use Illuminate\Http\Request;
 
@@ -17,7 +18,7 @@ class InfinityOperator
             'user' => $user->username,
             'teams' => [config('infinity.team') => [
                 'role' => $user->is_staff ? 'admin' : 'publisher',
-                'name' => $user->is_staff ? 'Parallax Control Panel' : $user->client->name,
+                'name' => $user->is_staff ? app(PanelBrand::class)->name : $user->client->name,
             ]],
         ];
         if (! $user->is_staff) {

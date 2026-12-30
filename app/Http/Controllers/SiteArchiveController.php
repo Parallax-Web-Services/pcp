@@ -7,6 +7,7 @@ use App\Models\Site;
 use App\Models\SiteArchive;
 use App\Services\Hosting;
 use App\Services\NativeHosting;
+use App\Services\PanelBrand;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -81,10 +82,11 @@ class SiteArchiveController
                 $client->hosting = array_values(array_diff($client->hosting, [$domain]));
                 $client->save();
             }
+            DB::table('site_destinations')->where('domain', $domain)->delete();
             Site::whereKey($domain)->delete();
             $item->delete();
         });
 
-        return to_route('sites.archived')->with('status', "$domain was deleted from PCP. Hosting is unchanged.");
+        return to_route('sites.archived')->with('status', "$domain was deleted from ".app(PanelBrand::class)->shortName.'. Hosting is unchanged.');
     }
 }

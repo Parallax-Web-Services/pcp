@@ -61,5 +61,5 @@
     @endif
   </section>
 @endforeach
-<p>DNS checks confirm the records PCP can see. Verify a signed delivery before enabling a sender. HEDWIG manages its own mail server A and PTR records separately.</p>
+<p>DNS checks confirm the records {{ $panelBrand->shortName }} can see. Verify a signed delivery before enabling a sender. HEDWIG manages its own mail server A and PTR records separately.</p>
 @endsection

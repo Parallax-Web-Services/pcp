@@ -1,0 +1,53 @@
+#!/usr/bin/env php
+<?php
+// Small standalone reader for cPanel machines with PHP 8 and no Python 3.
+if (PHP_SAPI !== 'cli') {
+    exit(1);
+}
+try {
+    $config = json_decode(file_get_contents('/etc/parallax-cp/directory.json'), true, 4, JSON_THROW_ON_ERROR);
+    $host = $config['directory'] ?? '';
+    $token = $config['token'] ?? '';
+    if (! filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) || ! preg_match('/^[a-f0-9]{64}$/D', $token)) {
+        throw new RuntimeException();
+    }
+    $client = curl_init('https://'.$host.'/cloud/nodes');
+    $body = '';
+    curl_setopt_array($client, [
+        CURLOPT_TIMEOUT => 6,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_HTTPHEADER => ['X-PCP-Node-Token: '.$token, 'Accept: application/json'],
+        CURLOPT_WRITEFUNCTION => static function ($handle, $chunk) use (&$body) {
+            $body .= $chunk;
+            return strlen($body) > 131072 ? 0 : strlen($chunk);
+        },
+    ]);
+    if (! curl_exec($client) || curl_getinfo($client, CURLINFO_HTTP_CODE) !== 200) {
+        throw new RuntimeException();
+    }
+    $nodes = json_decode($body, true, 4, JSON_THROW_ON_ERROR)['nodes'] ?? null;
+    if (! is_array($nodes) || ! $nodes || count($nodes) > 128) {
+        throw new RuntimeException();
+    }
+    foreach ($nodes as $name => $ips) {
+        if (! filter_var($name, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
+            || ! is_array($ips) || ! $ips || count($ips) > 8) {
+            throw new RuntimeException();
+        }
+        foreach ($ips as $ip) {
+            if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+                throw new RuntimeException();
+            }
+        }
+    }
+    if (in_array('--json', $argv, true)) {
+        echo json_encode($nodes, JSON_THROW_ON_ERROR), PHP_EOL;
+    } else {
+        foreach ($nodes as $name => $ips) {
+            echo $name, "\t", implode(', ', $ips), PHP_EOL;
+        }
+    }
+} catch (Throwable) {
+    fwrite(STDERR, "Could not verify the PCP node directory.\n");
+    exit(1);
+}

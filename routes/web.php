@@ -1,12 +1,15 @@
 <?php
 
 use App\Http\Controllers\AddSiteController;
+use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\HostingPlanController;
 use App\Http\Controllers\ImportController;
+use App\Http\Controllers\NodeController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\SiteArchiveController;
 use App\Http\Controllers\SiteController;
+use App\Http\Controllers\StartupKitController;
 use App\Http\Controllers\TransferController;
 use Illuminate\Support\Facades\Route;
 
@@ -32,6 +35,7 @@ Route::middleware(['auth', \App\Http\Middleware\PanelAccount::class])->group(fun
         Route::get('/sites/{domain}', [SiteController::class, 'show'])->name('sites.show');
         Route::get('/sites/{domain}/dns', [SiteController::class, 'dns'])->middleware('throttle:180,1,site-dns')->name('sites.dns');
         Route::post('/sites/{domain}/dns', [SiteController::class, 'dns'])->middleware('throttle:20,1,site-dns-refresh');
+        Route::post('/sites/{domain}/destination', [SiteController::class, 'destination'])->middleware('operator')->name('sites.destination');
         Route::post('/sites/{domain}/action', [SiteController::class, 'action'])->name('sites.action');
         Route::post('/sites/{domain}/native', [SiteController::class, 'activateNative'])->name('sites.native.activate');
     });
@@ -62,6 +66,15 @@ Route::middleware(['auth', \App\Http\Middleware\PanelAccount::class, 'operator']
         Route::post('/{client}/reset', 'reset')->name('reset');
     });
     Route::get('/hosting-plan', [HostingPlanController::class, 'show'])->name('hosting-plan.show');
+    Route::get('/servers', [NodeController::class, 'index'])->name('nodes.index');
+    Route::get('/startup-kits', [StartupKitController::class, 'index'])->name('kits.index');
+    Route::post('/startup-kits/{kit}/{step}', [StartupKitController::class, 'update'])->name('kits.update');
+    Route::get('/branding', [BrandingController::class, 'edit'])->name('branding.edit');
+    Route::post('/branding', [BrandingController::class, 'save'])->name('branding.save');
+    Route::delete('/branding', [BrandingController::class, 'reset'])->name('branding.reset');
+    Route::get('/branding/preview.js', [BrandingController::class, 'script'])->name('branding.script');
+    Route::post('/servers', [NodeController::class, 'save'])->name('nodes.save');
+    Route::delete('/servers/{hostname}', [NodeController::class, 'remove'])->name('nodes.remove');
     Route::prefix('hedwig')->name('hedwig.')->controller(\App\Http\Controllers\HedwigController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/dns', 'refresh')->middleware('throttle:6,1')->name('dns');
@@ -99,6 +112,9 @@ Route::middleware(['auth', \App\Http\Middleware\PanelAccount::class, 'operator']
 });
 
 // The pilot's nginx allowlist sends all additional assets to Laravel.
+Route::get('/brand/{revision}/{asset}', [BrandingController::class, 'asset'])
+    ->whereUuid('revision')->whereIn('asset', ['logo', 'favicon', 'theme.css'])->withoutMiddleware('web')->name('branding.asset');
+Route::get('/cloud/nodes', [NodeController::class, 'feed'])->withoutMiddleware('web')->middleware('throttle:60,1,cloud-nodes');
 Route::get('/workspace.js', [SiteController::class, 'script'])->withoutMiddleware('web');
 Route::get('/hedwig.js', [\App\Http\Controllers\HedwigDomainController::class, 'script'])->withoutMiddleware('web');
 Route::get('/hedwig.css', [\App\Http\Controllers\HedwigController::class, 'stylesheet'])->withoutMiddleware('web');

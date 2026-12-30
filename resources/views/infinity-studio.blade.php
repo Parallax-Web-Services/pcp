@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token() }}">
-  <title>{{ $props['site']['draft']['name'] ?? 'New site' }} · Infinity Builder · PCP</title>
-  <link rel="icon" href="{{ asset('parallax-mark.svg') }}">
+  <title>{{ $props['site']['draft']['name'] ?? 'New site' }} · Infinity Builder · {{ $panelBrand->shortName }}</title>
+  <link rel="icon" href="{{ $panelBrand->url('favicon') }}">
   @foreach(\App\Http\Controllers\InfinityController::assets() as $file)
     @if(str_ends_with($file, '.css'))
       <link rel="stylesheet" href="{{ route('infinity.asset', $file) }}">

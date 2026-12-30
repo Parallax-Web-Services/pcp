@@ -7,16 +7,20 @@ use App\Models\SiteArchive;
 use App\Services\Hosting;
 use App\Services\InfinityWorkspace;
 use App\Services\NativeHosting;
+use App\Services\NodeDirectory;
+use App\Services\PanelBrand;
 use App\Services\SiteDns;
 use DomainException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class SiteController
 {
-    public function __construct(private Hosting $host, private NativeHosting $native) {}
+    public function __construct(private Hosting $host, private NativeHosting $native, private NodeDirectory $directory) {}
 
-    public function dns(Request $request, string $domain, SiteDns $dns)
+    private function known(Request $request, string $domain): string
     {
         $domain = $this->host->domain($domain);
         try {
@@ -25,7 +29,46 @@ class SiteController
             abort(503, 'Host inventory unavailable.');
         }
 
-        return response()->json($dns->check($domain, $request->isMethod('post')));
+        return $domain;
+    }
+
+    public function dns(Request $request, string $domain, SiteDns $dns)
+    {
+        $result = $dns->check($this->known($request, $domain), $request->isMethod('post'));
+        if (! $request->user()->is_staff) {
+            unset($result['destination']['node'], $result['destination']['matches']);
+        }
+
+        return response()->json($result);
+    }
+
+    public function destination(Request $request, string $domain)
+    {
+        $domain = $this->known($request, $domain);
+        abort_unless(SiteDns::publicName($domain), 404);
+        $fields = $request->validate([
+            'node' => ['nullable', 'string', 'max:253'],
+            'redirect' => ['nullable', 'string', 'max:512', 'url:https', 'prohibits:title'],
+            'title' => ['nullable', 'string', 'max:200'],
+        ]);
+        $node = $fields['node'] ?? null;
+        $redirect = $fields['redirect'] ?? null;
+        if ($redirect !== null) {
+            $url = parse_url($redirect);
+            if (! SiteDns::publicName($url['host'] ?? '') || array_diff(array_keys($url), ['scheme', 'host', 'path'])
+                || str_contains($redirect, '\\') || ! preg_match('/^[\x21-\x7e]+$/D', $redirect)) {
+                throw ValidationException::withMessages(['redirect' => 'Use an HTTPS hostname and optional path without credentials, port, query or fragment.']);
+            }
+            $redirect = 'https://'.strtolower($url['host']).($url['path'] ?? '/');
+        }
+        if ($node !== null && ! isset($this->directory->nodes()[$node])) {
+            throw ValidationException::withMessages(['node' => 'Choose a registered cloud hostname.']);
+        }
+        DB::table('site_destinations')->updateOrInsert(['domain' => $domain], [
+            'node' => $node, 'redirect' => $redirect, 'title' => $fields['title'] ?? null,
+        ]);
+
+        return to_route('sites.show', $domain)->with('status', 'Saved the expected destination. Hosting and DNS are unchanged.');
     }
 
     public function script()
@@ -76,7 +119,7 @@ class SiteController
             $rows[] = [
                 'domain' => $domain, 'state' => $state, 'builder' => $builder,
                 'source' => $user->is_staff
-                    ? ($site?->batch?->document['source'] ?? ($site ? 'Added in PCP' : ($state['migration']['platform'] ?? 'Local')))
+                    ? ($site?->batch?->document['source'] ?? ($site ? 'Added in '.app(PanelBrand::class)->shortName : ($state['migration']['platform'] ?? 'Local')))
                     : 'Managed hosting',
                 'php' => $site?->requested_php,
                 'configured' => isset($configured[$domain]),
@@ -131,7 +174,16 @@ class SiteController
         $tab = $request->query('tab', 'overview');
         abort_unless(is_string($tab) && isset($tabs[$tab]), 404);
 
-        return compact('tabs', 'tab');
+        $settings = [];
+        if ($tab === 'settings') {
+            $domain = $this->host->domain($request->route('domain'));
+            $settings = [
+                'nodes' => $this->directory->nodes(), 'local' => $this->directory->local(),
+                'target' => $this->directory->target($domain),
+            ];
+        }
+
+        return compact('tabs', 'tab') + $settings;
     }
 
     public function action(Request $request, string $domain)

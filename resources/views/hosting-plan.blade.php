@@ -1,7 +1,8 @@
 @extends('layout')
-@section('title', 'Aperture plan · Parallax CP')
+@section('title', 'Aperture plan')
 @section('body')
-<div class="heading"><h1>Aperture plan</h1></div>
+<div class="heading"><h1>Servers</h1></div>
+@include('partials.server-tabs')
 <div class="columns">
   <section class="card padded">
     <h2>Site and origin</h2>

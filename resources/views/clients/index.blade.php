@@ -1,5 +1,5 @@
 @extends('layout')
-@section('title', 'Clients · Parallax CP')
+@section('title', 'Clients')
 @section('body')
 <div class="heading">
   <h1>Clients <small>{{ $clients->count() }}</small></h1>

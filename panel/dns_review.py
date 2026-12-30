@@ -3,12 +3,16 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from functools import lru_cache
+from html.parser import HTMLParser
+import http.client
 import ipaddress
 import json
 import re
+import socket
+import ssl
 import subprocess
 from time import monotonic
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
 
 
@@ -203,6 +207,123 @@ def web_resolution(name):
             "checkedAt": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
 
+class SiteConnection(http.client.HTTPSConnection):
+    """Keep the site's Host header and certificate name while connecting to the approved IP."""
+
+    def __init__(self, name, address):
+        super().__init__(name, 443, timeout=3, context=ssl.create_default_context())
+        self.address = address
+
+    def connect(self):
+        with socket.create_connection((self.address, 443), timeout=self.timeout) as sock:
+            self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+
+
+class PageTitle(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.inside = False
+        self.title = None
+        self.text = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "title" and self.title is None:
+            self.inside = True
+
+    def handle_data(self, data):
+        if self.inside:
+            self.text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "title" and self.inside:
+            self.inside = False
+            self.title = " ".join("".join(self.text).split())[:201]
+
+
+def https_check(name, address, read_title=False):
+    # Never follow Location. Even a public hostname can redirect to a private service.
+    ip = ipaddress.ip_address(address)
+    if not ip.is_global or ip.is_multicast or ip.is_reserved or "%" in address:
+        return {"address": address, "error": "blocked"}
+    conn = SiteConnection(name, address)
+    try:
+        conn.request("GET" if read_title else "HEAD", "/", headers={"User-Agent": "PCP-Destination/1", "Connection": "close"})
+        reply = conn.getresponse()
+        result = {"address": address, "code": reply.status}
+        if read_title and reply.status == 200 and reply.headers.get_content_type() == "text/html":
+            parser = PageTitle()
+            parser.feed(reply.read(65536).decode("utf-8", "replace"))
+            result["title"] = parser.title
+        if reply.status in (301, 302, 303, 307, 308):
+            location = reply.getheader("Location", "")
+            if not location or len(location) > 1024 or not re.fullmatch(r"[!-~]+", location) or "\\" in location:
+                return {**result, "error": "location"}
+            url = urlsplit(urljoin("https://" + name + "/", location))
+            if url.scheme not in ("http", "https") or not url.hostname or url.username is not None:
+                return {**result, "error": "location"}
+            # Drop query strings and fragments, which can contain login tokens.
+            result["location"] = url._replace(netloc=url.netloc.lower(), path=url.path or "/",
+                                              query="", fragment="").geturl()
+            if url.query or url.fragment:
+                result["redacted"] = True
+        return result
+    except ssl.SSLError:
+        return {"address": address, "error": "tls"}
+    except (OSError, ValueError, AssertionError, http.client.HTTPException):
+        return {"address": address, "error": "connection"}
+    finally:
+        conn.close()
+
+
+def destination(name, result, nodes, target):
+    node, redirect, title = target["node"], target["redirect"], target.get("title")
+    expected = set(addresses((nodes or {}).get(node, [])))
+    found = set(result["addresses"])
+    matches = {host: sorted(found.intersection(ips)) for host, ips in (nodes or {}).items() if found.intersection(ips)}
+    check = {**target, "expected": sorted(expected), "matches": matches, "https": []}
+    if result["state"] != "resolved":
+        return {**check, "status": result["state"]}
+    if nodes is None:
+        return {**check, "status": "unavailable"}
+    if not expected:
+        return {**check, "status": "unconfigured"}
+    if not found <= expected:
+        # Include both record families and every answer from both resolvers.
+        if found & expected or (matches and not any(set(ips) == found for ips in matches.values())):
+            return {**check, "status": "mixed"}
+        return {**check, "status": "peer" if matches else "elsewhere"}
+
+    # An operator has explicitly approved every IP before the first HTTPS connection.
+    if len(found) > 8:
+        return {**check, "status": "unverified"}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        probes = list(pool.map(lambda address: https_check(name, address, bool(title)), sorted(found)))
+    check["https"] = probes
+    if any(p.get("error") or not (200 <= p["code"] < 300 or p.get("location")) for p in probes):
+        status = "https_error"
+    elif redirect:
+        status = "redirect" if all(p.get("location") == redirect and not p.get("redacted")
+                                   for p in probes) else "redirect_mismatch"
+    elif title:
+        status = "site_match" if all(p.get("title") == " ".join(title.split()) for p in probes) else "wrong_site"
+    elif len(matches) > 1:
+        status = "shared"
+    elif any(p.get("location") for p in probes):
+        status = "redirect_seen"
+    else:
+        status = "match"
+    return {**check, "status": status}
+
+
+def check_site(request):
+    if isinstance(request, str):
+        return web_resolution(request)
+    name = dns_name(request["name"])
+    result = web_resolution(name)
+    result["destination"] = destination(name, result, request["nodes"], request["target"])
+    return result
+
+
 def audit(sites):
     names = sorted({name for row in sites for name in [row["domain"], *row.get("aliases", [])] if not name.startswith("*.")})
     observed = {}
@@ -236,7 +357,7 @@ if __name__ == "__main__":
     import sys
     try:
         if sys.argv[1:] == ["--web"]:
-            print(json.dumps(web_resolution(json.load(sys.stdin))))
+            print(json.dumps(check_site(json.load(sys.stdin))))
         else:
             print(json.dumps(audit(json.load(sys.stdin))))
     except (ValueError, TypeError, KeyError) as error:

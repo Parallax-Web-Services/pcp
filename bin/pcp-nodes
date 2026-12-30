@@ -1,0 +1,64 @@
+#!/usr/bin/python3 -I
+"""Read the public hostnames and ingress addresses of a PCP cloud."""
+import argparse
+import http.client
+import ipaddress
+import json
+import re
+import sys
+from pathlib import Path
+
+
+def hostname(name):
+    return (isinstance(name, str) and 0 < len(name) <= 253 and "." in name
+            and re.fullmatch("[a-z][a-z0-9-]*", name.split(".")[-1])
+            and all(re.fullmatch("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                    for label in name.split(".")))
+
+
+def directory(path):
+    config = json.loads(Path(path).read_text())
+    host, token = config["directory"], config["token"]
+    if not hostname(host) or not re.fullmatch("[0-9a-f]{64}", token):
+        raise ValueError()
+    # Only the configured HTTPS origin receives the credential. Never follow redirects.
+    conn = http.client.HTTPSConnection(host, timeout=4)
+    try:
+        conn.request("GET", "/cloud/nodes", headers={"X-PCP-Node-Token": token, "Accept": "application/json"})
+        response = conn.getresponse()
+        if response.status != 200:
+            raise ValueError()
+        raw = response.read(131073)
+    finally:
+        conn.close()
+    if len(raw) > 131072:
+        raise ValueError()
+    nodes = json.loads(raw)["nodes"]
+    if not isinstance(nodes, dict) or not nodes or len(nodes) > 128:
+        raise ValueError()
+    for name, ips in nodes.items():
+        if not hostname(name) or not isinstance(ips, list) or not 1 <= len(ips) <= 8:
+            raise ValueError()
+        for value in ips:
+            if not isinstance(value, str) or "%" in value:
+                raise ValueError()
+            ip = ipaddress.ip_address(value)
+            if not ip.is_global or ip.is_multicast or ip.is_reserved:
+                raise ValueError()
+    return nodes
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", default="/etc/parallax-cp/directory.json")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args()
+    try:
+        nodes = directory(args.config)
+    except (ValueError, OSError, KeyError, TypeError, RecursionError, http.client.HTTPException):
+        sys.exit("Could not verify the PCP node directory.")
+    if args.json:
+        print(json.dumps(nodes))
+    else:
+        for name, addresses in sorted(nodes.items()):
+            print(name, ", ".join(addresses), sep="\t")

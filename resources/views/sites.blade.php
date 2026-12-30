@@ -1,5 +1,5 @@
 @extends('layout')
-@section('title', 'Sites · Parallax CP')
+@section('title', 'Sites')
 @section('body')
 <div class="heading sites-heading">
   <h1>{{ auth()->user()->is_staff ? 'Sites' : 'My sites' }} <small>{{ $total }}</small></h1>
@@ -23,7 +23,7 @@
   </div>
   @if($rows || $drafts->isNotEmpty())
     <div class="scroll"><table>
-      <thead><tr><th scope="col">Domain</th><th scope="col">Public DNS</th><th scope="col">Source</th><th scope="col">Runtime</th><th scope="col">Hosting</th>@unless($nativeMode)<th scope="col">Release</th>@endunless</tr></thead>
+      <thead><tr><th scope="col">Domain</th><th scope="col">Destination</th><th scope="col">Source</th><th scope="col">Runtime</th><th scope="col">Hosting</th>@unless($nativeMode)<th scope="col">Release</th>@endunless</tr></thead>
       <tbody>
       @foreach($rows as $row)
         <tr>
@@ -34,7 +34,7 @@
             <a class="builder-edit" href="{{ route('infinity.studio', $row['builder']['slug']) }}">Edit in Infinity</a>
           @endif
           </td>
-          <td data-label="Public DNS"><x-site-dns :domain="$row['domain']" compact/></td>
+          <td data-label="Destination"><x-site-dns :domain="$row['domain']" compact/></td>
           <td data-label="Source">{{ $row['source'] }}</td>
           <td data-label="Runtime">{{ $row['state'] ? 'PHP '.$row['state']['php'] : ($row['php'] ? $row['php'].' requested' : 'Unspecified') }}</td>
           <td data-label="Hosting status">
@@ -59,7 +59,7 @@
             <a class="external-site" href="{{ route('infinity.preview', $draft['slug']) }}" target="_blank" rel="noopener noreferrer" aria-label="Preview draft of {{ $draft['name'] }} in a new tab"><x-icon name="external"/></a>
             <a class="builder-edit" href="{{ route('infinity.studio', $draft['slug']) }}">Edit in Infinity</a>
           </td>
-          <td data-label="Public DNS">—</td>
+          <td data-label="Destination">—</td>
           <td data-label="Source">Infinity Builder · {{ app(\Parallax\Infinity\Edition::class)->name() }}</td>
           <td data-label="Runtime">—</td>
           <td data-label="Hosting status"><span class="pill">Builder only</span></td>

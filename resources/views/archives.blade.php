@@ -1,5 +1,5 @@
 @extends('layout')
-@section('title', 'Archived sites · Parallax CP')
+@section('title', 'Archived sites')
 @section('body')
 <a class="back" href="{{ route('sites.index') }}">← Sites</a>
 <div class="heading">
@@ -24,7 +24,7 @@
               <form method="post" action="{{ route('sites.restore', [$archive->domain, $archive->id]) }}">
                 @csrf <button aria-label="Restore {{ $archive->domain }}">Restore</button>
               </form>
-              <a class="delete-link" href="{{ route('sites.show', $archive->domain) }}#delete" aria-label="Delete {{ $archive->domain }} from PCP">Delete…</a>
+              <a class="delete-link" href="{{ route('sites.show', $archive->domain) }}#delete" aria-label="Delete {{ $archive->domain }} from {{ $panelBrand->shortName }}">Delete…</a>
             </div>
           </td>
         </tr>

@@ -3,12 +3,13 @@
   <div class="web-dns {{ $compact ? 'dns-compact' : 'dns-full' }}" data-dns-url="{{ route('sites.dns', $domain) }}">
     <div class="dns-line">
       <span data-dns-state="checking" role="status">Checking…</span>
-      <button type="button" data-recheck aria-label="Recheck DNS for {{ $domain }}" title="Recheck public DNS" hidden>
+      <button type="button" data-recheck aria-label="Recheck DNS for {{ $domain }}" title="Recheck DNS and HTTPS" hidden>
         <x-icon name="refresh"/> {{ $compact ? '' : 'Recheck' }}
       </button>
     </div>
     <div data-dns-addresses class="mono"></div>
     @unless($compact)
+      <div data-destination></div>
       <div data-dns-records></div>
       <p class="hint" data-dns-time></p>
     @endunless

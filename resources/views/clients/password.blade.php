@@ -1,5 +1,5 @@
 @extends('layout')
-@section('title', 'My account · Parallax CP')
+@section('title', 'My account')
 @section('body')
 <div class="client-password">
   <div class="heading"><h1>{{ $pending ? 'Set your password' : 'My account' }}</h1></div>

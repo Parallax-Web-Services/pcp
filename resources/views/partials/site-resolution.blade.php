@@ -1,5 +1,10 @@
 <section class="card padded site-resolution">
-  <h2>Public DNS</h2>
+  <h2>Public destination</h2>
   <x-site-dns :domain="$domain"/>
-  <p class="hint">The public domain can point to a different host. DNS records alone don’t confirm which release is serving traffic.</p>
+  @if(\App\Services\SiteDns::publicName($domain))
+    @if(isset($tabs['settings']))
+      <a href="{{ route('sites.show', [$domain, 'tab' => 'settings']) }}">Edit expected destination</a>
+    @endif
+    <p class="hint">Checks cover public DNS and the first HTTPS response. A shared address or a proxy can hide which release handles traffic.</p>
+  @endif
 </section>

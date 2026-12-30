@@ -1,5 +1,5 @@
 @extends('layout')
-@section('title', $domain.' · Parallax CP')
+@section('title', $domain)
 @section('body')
 @include('partials.site-header', ['nativeMode' => true])
 @if($hostError)<p class="notice error" role="alert">{{ $hostError }}</p>@endif
@@ -27,7 +27,7 @@
     <section class="card padded">
       <h2>{{ auth()->user()->is_staff && $site->batch ? 'Parachute migration' : 'Site details' }}</h2>
       <dl class="facts">
-        @if(auth()->user()->is_staff)<dt>Source</dt><dd>{{ $site->batch?->document['source'] ?? 'Added in PCP' }}</dd>@endif
+        @if(auth()->user()->is_staff)<dt>Source</dt><dd>{{ $site->batch?->document['source'] ?? 'Added in '.$panelBrand->shortName }}</dd>@endif
         <dt>Domain aliases</dt><dd>{{ implode(', ', $site->aliases) ?: '—' }}</dd>
         <dt>Requested PHP</dt><dd>{{ $site->requested_php ?: 'Unspecified' }}</dd>
       </dl>
@@ -52,6 +52,7 @@
   </section>
 @endif
 @elseif($tab === 'settings')
+  @include('partials.site-destination')
   @include('partials.archive-site')
 @endif
 @endsection

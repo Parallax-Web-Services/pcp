@@ -56,3 +56,21 @@ Artisan::command('pcp:hedwig-sync {--ssh= : Dedicated mail host SSH alias} {--lo
         return 1;
     }
 })->purpose('Import HEDWIG host metrics and delivery events without sending mail');
+
+Artisan::command('pcp:node-credentials {hostname}', function (App\Services\NodeDirectory $directory) {
+    $name = strtolower($this->argument('hostname'));
+    $nodes = Illuminate\Support\Facades\DB::table('cloud_nodes');
+    if ($directory->follower() || ! $directory->local() || $name === $directory->local()
+        || ! (clone $nodes)->where('hostname', $directory->local())->exists()) {
+        $this->error('Run on the directory server with PCP_PUBLIC_HOST set and registered, for a different node.');
+        return 1;
+    }
+    $token = bin2hex(random_bytes(32));
+    if (! $nodes->where('hostname', $name)->update(['token_hash' => hash('sha256', $token)])) {
+        $this->error('Register this hostname under Servers first.');
+        return 1;
+    }
+    $this->line(json_encode(['directory' => $directory->local(), 'token' => $token], JSON_THROW_ON_ERROR));
+
+    return 0;
+})->purpose('Rotate a node’s read-only directory token and write its private configuration to stdout');

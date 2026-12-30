@@ -1,5 +1,5 @@
 @extends('layout')
-@section('title', $domain.' · Parallax CP')
+@section('title', $domain)
 @section('body')
 @include('partials.site-header', ['nativeMode' => false])
 @if($tab === 'overview')
@@ -13,7 +13,7 @@
         @if($site?->batch)
           <a href="{{ route('imports.checklist', [$site->batch, $domain]) }}">{{ $site->batch->document['source'] }} checklist</a>
         @elseif($site)
-          Added in PCP
+          Added in {{ $panelBrand->shortName }}
         @elseif($state['migration'] ?? false)
           {{ $state['migration']['platform'] }} · {{ $state['migration']['source'] }}
         @else Local @endif
@@ -88,6 +88,7 @@
 @elseif($tab === 'schedules')
   @include('schedules')
 @elseif($tab === 'settings')
+  @include('partials.site-destination')
   @include('partials.archive-site')
 @endif
 @endsection

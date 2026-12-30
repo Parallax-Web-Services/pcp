@@ -1,5 +1,5 @@
 @extends('layout')
-@section('title', 'Parachute imports · Parallax CP')
+@section('title', 'Parachute imports')
 @section('body')
 <div class="heading"><h1>Parachute imports</h1></div>
 @unless(config('pcp.native_socket'))
@@ -14,7 +14,7 @@
 <div class="columns">
   <section class="card padded">
     <h2>Review a hosting inventory</h2>
-    <p class="muted">Choose a file from one source server. You can review its sites before adding them to PCP.</p>
+    <p class="muted">Choose a file from one source server. You can review its sites before adding them to {{ $panelBrand->shortName }}.</p>
     <form action="{{ route('imports.store') }}" method="post" enctype="multipart/form-data">
       @csrf
       <label for="kind">File format</label>

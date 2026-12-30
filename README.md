@@ -12,9 +12,13 @@ A free, open-source hosting control panel built around a Laravel control surface
 
 Start in **Sites**. Select a domain for hosting and public DNS, or use the arrow beside it to open its public HTTPS address in a separate tab. That address follows public DNS and may still lead to the original host during a migration. Private preview listeners stay on loopback. Builder-only projects open their authenticated draft preview.
 
-For public site names, PCP checks A and AAAA records with Google and Cloudflare as rows enter view. Answers are cached for five minutes on success and 30 seconds otherwise. Select the refresh icon to recheck, or open **Overview** to compare the two providers. A successful lookup confirms name resolution only.
+**Destination** compares public A and AAAA records with the expected server and checks HTTPS. On a shared IP, set a homepage title or a redirect in **Sites → Settings** to detect the wrong site. Select the refresh icon to recheck, or open **Overview** for the expected and observed results. [Set up the cloud directory and site checks](docs/DESTINATIONS.md).
 
-Operators can use **Servers** for Aperture plans, **Migrations** for Parachute, **Clients** for access and **Email** for HEDWIG. Clients get their own account and assigned sites. Infinity Builder appears when the signed-in account has access. Available hosting tabs depend on the site and account.
+Operators can use **Servers** for the node directory and Aperture plans, **Migrations** for Parachute, **Clients** for access and **Email** for HEDWIG. Clients get their own account and assigned sites. Infinity Builder appears when the signed-in account has access. Available hosting tabs depend on the site and account.
+
+## Set up a branded hosting business
+
+Open **Branding** to [customize the panel](docs/BRANDING.md). **Branding → Startup kits** includes separate launch checklists for a web hosting company and a software agency that also provides hosting. Each operator can track their own progress through both kits. The checklists link to the relevant tools and never provision sites or publish changes automatically.
 
 ## Archive or delete a site
 
