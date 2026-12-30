@@ -79,6 +79,73 @@ class HedwigTest(unittest.TestCase):
         with sqlite3.connect(self.db) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM hedwig_events").fetchone()[0], 5)
 
+    def test_domain_record_plans(self):
+        subprocess.run(["php", "tests/hedwig_dns.php"], cwd=panel.ROOT, env=self.env,
+                       check=True, capture_output=True, timeout=10)
+
+    def test_add_sender_domains_and_check_selector_isolation(self):
+        url = "/hedwig/domains"
+        self.assertEqual(panel.Browser(self.base).request(url)[1], "/login")
+        browser = self.sign_in()
+        self.assertIn(b"klaxon.report", browser.request(url)[2])
+        self.assertEqual(browser.request(url, fields={"domain": "bad.example"})[0], 419)
+        for name in ("*.example.net", "https://example.com", "user@example.com", "10.0.0.1", "test", "bad..net"):
+            self.assertIn(b"Enter a domain", browser.post(url, domain=name)[2])
+        self.assertIn(b"valid DKIM selector", browser.post(url, domain="news.example.net", selector="a/b")[2])
+        status, path, body = browser.post(url, domain="News.Example.NET.", selector="March")
+        self.assertEqual((status, path), (200, url + "/2"))
+        self.assertIn(b"march._domainkey.news.example.net", body)
+        self.assertIn(b"3600 seconds", body)
+        self.assertIn(b"Waiting for the public key", body)
+        self.assertIn(b"already listed", browser.post(url, domain="news.example.net")[2])
+        self.assertIn(b"other._domainkey.news.example.net", browser.post(path + "/selector", selector="other")[2])
+        self.assertIn(b"DNS checks refreshed", browser.post(path + "/dns")[2])
+        self.assertEqual(browser.request(url + "/9000")[0], 404)
+        with sqlite3.connect(self.db) as db:
+            rows = db.execute("SELECT domain,selector,key_id FROM hedwig_domains ORDER BY id").fetchall()
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(rows[0][1], "hedwig")
+            self.assertNotEqual(rows[0][2], rows[1][2])
+            self.assertEqual(rows[1][:2], ("news.example.net", "other"))
+            db.execute("UPDATE pcp_operators SET is_staff = 0")
+        self.assertEqual(browser.request(url)[0], 403)
+
+    def test_only_public_keys_cross_the_signed_channel_and_keys_are_never_shared(self):
+        key = b"3" * 64
+        key_file = self.work / "key"
+        key_file.write_bytes(key)
+        self.start_dashboard(dict(self.env, PCP_HEDWIG_KEY_FILE=str(key_file)))
+        browser = self.sign_in()
+
+        def exchange(keys):
+            raw = json.dumps(dict(self.data(), dkim=keys)).encode()
+            return browser.request("/hedwig/collect", data=raw, headers={
+                "Content-Type": "application/octet-stream",
+                "X-Hedwig-Signature": hmac.digest(key, raw, "sha256").hex(),
+            })[0]
+
+        self.assertEqual(exchange({}), 204)
+        with sqlite3.connect(self.db) as db:
+            ids = [r[0] for r in db.execute("SELECT id FROM hedwig_keys ORDER BY rowid")]
+        self.assertEqual(len(ids), 4)
+        (self.work / "requested").write_text(",".join(ids))
+        public = hedwig.public_keys(self.work)
+        self.assertEqual(public, hedwig.public_keys(self.work))
+        self.assertEqual(len(set(public.values())), 4)
+        self.assertEqual(exchange({ids[0]: "not-a-key"}), 422)
+        self.assertEqual(exchange(public), 204)
+        self.assertEqual(exchange({ids[0]: public[ids[1]]}), 204)
+        body = browser.request("/hedwig/domains/1")[2]
+        self.assertIn(public[ids[0]].encode(), body)
+        added = browser.post("/hedwig/domains", domain="news.example.org")[2]
+        self.assertNotIn(public[ids[0]].encode(), added)
+        self.assertIn(b"v=DKIM1; k=rsa; p=", added)
+        self.assertNotIn(b"PRIVATE KEY", self.db.read_bytes())
+        self.assertNotIn(b"PRIVATE KEY", body)
+        (self.work / "requested").write_text("../not-a-key")
+        with self.assertRaises(ValueError):
+            hedwig.public_keys(self.work)
+
     def test_role_csrf_and_host_boundary(self):
         browser = panel.Browser(self.base)
         for url in ("/hedwig", "/hedwig/events", "/hedwig/events.csv", "/hedwig/messages/4Po4R99"):

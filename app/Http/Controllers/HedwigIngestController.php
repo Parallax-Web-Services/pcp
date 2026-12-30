@@ -3,12 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Services\HedwigStatus;
+use App\Services\HedwigDomains;
 use Illuminate\Http\Request;
 use Throwable;
 
 final class HedwigIngestController
 {
-    public function __invoke(Request $request, HedwigStatus $status)
+    public function __invoke(Request $request, HedwigStatus $status, HedwigDomains $domains)
     {
         // No operator cookie or browser form can authorize a collector.
         $key = trim((string) @file_get_contents(config('hedwig.key_file'), false, null, 0, 128));
@@ -20,11 +21,13 @@ final class HedwigIngestController
 
         try {
             // Ingest checks host and freshness, rejects older snapshots and deduplicates events.
-            $status->ingest(json_decode($body, true, 6, JSON_THROW_ON_ERROR));
+            $data = json_decode($body, true, 6, JSON_THROW_ON_ERROR);
+            $status->ingest($data);
+            $pending = $domains->exchange($data['dkim'] ?? []);
         } catch (Throwable) {
             return response('', 422);
         }
 
-        return response()->noContent();
+        return response()->noContent(204, ['X-Hedwig-Keys' => $pending]);
     }
 }

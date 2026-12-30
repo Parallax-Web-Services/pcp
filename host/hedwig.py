@@ -1,6 +1,7 @@
 """Read a dedicated Postfix host for pcp:hedwig-sync. Output is a private pipe."""
 
 import argparse
+import base64
 import hmac
 import http.client
 import json
@@ -12,6 +13,7 @@ import socket
 import subprocess
 import sys
 import time
+import tempfile
 
 
 def read(*args):
@@ -134,6 +136,30 @@ def collect(since):
     }
 
 
+def public_keys(state):
+    pending = state / "requested"
+    if not pending.exists() or not pending.read_text().strip():
+        return {}
+    ids = pending.read_text().strip().split(",")
+    if len(ids) > 6 or not all(re.fullmatch(r"[0-9a-f]{32}", value) for value in ids):
+        raise ValueError("Invalid DKIM request.")
+    directory = state / "keys"
+    directory.mkdir(mode=0o700, exist_ok=True)
+    result = {}
+    for key_id in ids:
+        path = directory / (key_id + ".pem")
+        if not path.exists():
+            # Link a complete key into place without ever overwriting a signing key.
+            with tempfile.NamedTemporaryFile(dir=directory) as private:
+                subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
+                               stdout=private, stderr=subprocess.PIPE, check=True, timeout=8)
+                os.link(private.name, path)
+        der = subprocess.run(["openssl", "pkey", "-in", str(path), "-pubout", "-outform", "DER"],
+                             capture_output=True, check=True, timeout=5).stdout
+        result[key_id] = base64.b64encode(der).decode("ascii")
+    return result
+
+
 def publish(host):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,252}", host):
         raise ValueError("Invalid destination.")
@@ -144,6 +170,11 @@ def publish(host):
     now = int(time.time())
     last = int(checkpoint.read_text()) if checkpoint.exists() else now - 86400
     sample = collect(max(now - 30 * 86400, last - 1))
+    state = checkpoint.parent
+    try:
+        sample["dkim"] = public_keys(state)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        print("DKIM provisioning failed. Retrying on the next check.", file=sys.stderr)
     body = json.dumps(sample, separators=(",", ":")).encode()
     signature = hmac.digest(key, body, "sha256").hex()
     conn = http.client.HTTPSConnection(host, timeout=30)
@@ -151,10 +182,15 @@ def publish(host):
         conn.request("POST", "/hedwig/collect", body=body, headers={
             "Content-Type": "application/octet-stream", "X-Hedwig-Signature": signature,
         })
-        if conn.getresponse().status != 204:
+        response = conn.getresponse()
+        if response.status != 204:
             raise ValueError("PCP rejected the sample.")
     finally:
         conn.close()
+    requests = response.getheader("X-Hedwig-Keys", "")
+    pending_keys = state / "requested.new"
+    pending_keys.write_text(requests)
+    pending_keys.replace(state / "requested")
     if sample["journal"]:
         pending = checkpoint.with_suffix(".new")
         pending.write_text(str(sample["through"]))
