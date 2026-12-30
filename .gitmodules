@@ -7,3 +7,6 @@
 [submodule "upstream/cipi-gui"]
 	path = upstream/cipi-gui
 	url = https://github.com/cipi-sh/gui.git
+[submodule "upstream/aperture"]
+	path = upstream/aperture
+	url = https://github.com/Parallax-Web-Services/aperture.git

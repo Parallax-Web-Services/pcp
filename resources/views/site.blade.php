@@ -4,6 +4,9 @@
 @include('partials.site-header', ['nativeMode' => false])
 @if($tab === 'overview')
 @include('partials.infinity-link', ['sourceDomain' => $domain, 'sourceAliases' => $names['domains']])
+@if($state && auth()->user()->canManageFiles($domain))
+  <a class="button primary site-files" href="{{ route('sites.files', $domain) }}"><x-icon name="folder"/> File manager</a>
+@endif
 <div class="columns">
   <section class="card padded">
     <h2>Hosting</h2>
@@ -60,10 +63,10 @@
   </section>
 @elseif($tab === 'deployments')
 <section class="card">
-  <div class="toolbar"><h2>Git releases</h2></div>
+  <div class="toolbar" id="releases"><h2>Site releases</h2></div>
   @if($state['releases'] ?? [])
     <div class="scroll"><table>
-      <thead><tr><th>Commit</th><th>Installed (UTC)</th><th>Activation</th></tr></thead>
+      <thead><tr><th>Release ID</th><th>Installed (UTC)</th><th>Activation</th></tr></thead>
       <tbody>
       @foreach($state['releases'] as $release)
         <tr><td class="mono" title="{{ $release['sha'] }}">{{ substr($release['sha'], 0, 14) }}</td><td>{{ $release['installed'] }}</td>

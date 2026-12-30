@@ -52,7 +52,7 @@ class Browser:
                 self.token = token[1].decode()
             return reply.status, urllib.parse.urlparse(reply.geturl()).path, body
 
-    def post(self, path, **fields):
+    def post(self, path, /, **fields):
         return self.request(path, fields={"_token": self.token, **fields})
 
 
@@ -373,7 +373,7 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(json.loads(client.request(assigned + "/dns")[2])["state"], "private")
         self.assertEqual(client.request(assigned + "?tab=settings")[0], 404)
         self.assertNotIn(b"Settings", client.request(assigned)[2])
-        self.assertIn(b"Git releases", client.request(assigned + "?tab=deployments")[2])
+        self.assertIn(b"Site releases", client.request(assigned + "?tab=deployments")[2])
         self.assertIn(b"No backups recorded", client.request(assigned + "?tab=backups")[2])
 
     def test_expired_client_setup(self):
@@ -413,6 +413,10 @@ class DashboardTest(unittest.TestCase):
         self.assertIn(b"Elm Church", content)
         self.assertNotIn(other.encode(), content)
         self.assertNotIn(b"Private Church", content)
+        self.assertNotIn(b"Assign a domain", client.request("/infinity")[2])
+        self.assertEqual(client.post(own_path + "/domains", domain="elm.example")[0], 403)
+        self.assertEqual(op.post(own_path + "/domains", domain="elm.example")[0], 200)
+        self.assertIn(b"elm.example", client.request(own_path)[2])
         self.assertEqual(client.post(prefix, name="Another", team="nexus:42")[0], 403)
         self.assertEqual(client.request(prefix + "?new=1")[0], 403)
         for suffix in ["", "/preview", "/preview/assets/church.css", "/preview/media/941d0353-407a-468c-9034-ce835da34d2c"]:

@@ -19,4 +19,10 @@ class Operator extends Authenticatable
     {
         return $this->hasOne(Client::class, 'user_id');
     }
+
+    public function canManageFiles(string $domain): bool
+    {
+        return $this->is_staff || (in_array($domain, $this->client?->hosting ?? [], true)
+            && in_array($domain, $this->client?->file_domains ?? [], true));
+    }
 }

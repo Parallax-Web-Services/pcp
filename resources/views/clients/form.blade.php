@@ -65,6 +65,22 @@
           @endforelse
         </div>
       </fieldset>
+      @if($fileSites->isNotEmpty())
+        <fieldset class="client-section">
+          <legend>File manager</legend>
+          <p class="hint">Also select Hosting for each site. Grant this only to trusted developers. They can read files and publish PHP code with access to the site’s database.</p>
+          <div class="client-options">
+            @foreach($fileSites as $site)
+              <label class="client-choice">
+                <input type="checkbox" name="file_domains[]" value="{{ $site }}" @checked(in_array($site, (array) old('file_domains', $errors->any() ? [] : ($client?->file_domains ?? [])), true))>
+                <span>{{ $groups[$site]['primary'] }}
+                  @if($paused->containsStrict($site))<small>Archived · access paused</small>@endif
+                </span>
+              </label>
+            @endforeach
+          </div>
+        </fieldset>
+      @endif
       <fieldset class="client-section">
         <legend>Infinity Builder</legend>
         <p class="hint">Give separate access to edit drafts, manage photos, restore versions and publish selected projects.</p>

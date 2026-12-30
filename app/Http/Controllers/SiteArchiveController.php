@@ -92,8 +92,15 @@ class SiteArchiveController
         DB::transaction(function () use ($domain, $archive) {
             // Bind deletion to this specific archive, even if the domain is reused later.
             $item = SiteArchive::where('domain', $domain)->lockForUpdate()->findOrFail($archive);
-            foreach (Client::whereJsonContains('hosting', $domain)->get() as $client) {
+            $clients = Client::whereJsonContains('hosting', $domain);
+            if (Schema::hasColumn('pcp_clients', 'file_domains')) {
+                $clients->orWhereJsonContains('file_domains', $domain);
+            }
+            foreach ($clients->get() as $client) {
                 $client->hosting = array_values(array_diff($client->hosting, [$domain]));
+                if ($client->file_domains !== null) {
+                    $client->file_domains = array_values(array_diff($client->file_domains, [$domain]));
+                }
                 $client->save();
             }
             $this->invalidateRequests($domain);

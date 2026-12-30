@@ -33,7 +33,9 @@
       <footer>
         <a class="button primary" href="{{ route('infinity.studio', $slug) }}">Edit site</a>
         <a class="button" href="{{ route('infinity.preview', $slug) }}" target="_blank" rel="noopener">Preview</a>
-        @if(auth()->user()->is_staff && !isset($link['hosting']))
+        @if(auth()->user()->is_staff && !$site['domains'])
+          <a class="button" href="{{ route('infinity.studio', ['site' => $slug, 'domains' => 1]) }}">Assign a domain</a>
+        @elseif(auth()->user()->is_staff && !isset($link['hosting']))
           <a class="button" href="{{ route('sites.create', ['draft' => $slug]) }}">Add to Sites</a>
         @endif
       </footer>

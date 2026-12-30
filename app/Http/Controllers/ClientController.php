@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -47,13 +48,16 @@ class ClientController
         $paused = SiteArchive::whereIn('domain', $client?->hosting ?? [])->pluck('domain');
         $hosting = Site::pluck('domain')->merge($domains)->diff(SiteArchive::withTrashed()->pluck('domain'))
             ->merge($paused)->unique()->sort()->values();
+        // A paused site can retain existing file access, but cannot receive a new grant.
+        $fileSites = ! $native->enabled() && Schema::hasColumn('pcp_clients', 'file_domains')
+            ? $hosting->diff($paused->diff($client?->file_domains ?? []))->values() : collect();
         $workspace = app(InfinityWorkspace::class);
         $builders = $workspace->sites()->keyBy('grant');
 
         // Do not silently remove grants from another operator's workspace.
         abort_if($client && $client->builders && ! $workspace->allowed(), 403);
 
-        return compact('hosting', 'builders', 'paused');
+        return compact('hosting', 'builders', 'paused', 'fileSites');
     }
 
     public function create(Request $request)
@@ -88,11 +92,23 @@ class ClientController
             'name' => 'required|string|max:120',
             'hosting' => 'sometimes|array|list',
             'hosting.*' => ['string', 'distinct', Rule::in($options['hosting']->all())],
+            'file_domains' => 'sometimes|array|list',
+            'file_domains.*' => ['string', 'distinct', Rule::in($options['fileSites']->all())],
             'builders' => 'sometimes|array|list',
             'builders.*' => ['string', 'distinct', Rule::in($options['builders']->keys()->all())],
         ]);
         $client->name = $data['name'];
         $client->hosting = $data['hosting'] ?? [];
+        $files = $data['file_domains'] ?? [];
+        if (array_diff($files, $client->hosting)) {
+            throw ValidationException::withMessages(['file_domains' => 'Select hosting for each site with file manager access.']);
+        }
+        if ($options['fileSites']->isNotEmpty()) {
+            $client->file_domains = $files;
+        } elseif ($client->file_domains !== null) {
+            // Native hosting hides file controls. Never retain grants for unassigned sites.
+            $client->file_domains = array_values(array_intersect($client->file_domains, $client->hosting));
+        }
         $client->builders = $data['builders'] ?? [];
     }
 
@@ -101,8 +117,9 @@ class ClientController
     {
         $hidden = SiteArchive::withTrashed()->whereIn('domain', $client->hosting)->pluck('domain');
         if ($hidden->isNotEmpty()) {
-            $existing = $client->exists ? Client::findOrFail($client->getKey())->hosting : [];
-            if ($hidden->diff($existing)->isNotEmpty()) {
+            $existing = $client->exists ? Client::findOrFail($client->getKey()) : null;
+            if ($hidden->diff($existing?->hosting ?? [])->isNotEmpty()
+                || $hidden->intersect($client->file_domains ?? [])->diff($existing?->file_domains ?? [])->isNotEmpty()) {
                 throw ValidationException::withMessages(['hosting' => 'Site access changed. Reload this client and try again.']);
             }
         }

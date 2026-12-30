@@ -40,6 +40,7 @@ $kernel = $app->make(Kernel::class);
 $kernel->bootstrap();
 (require __DIR__.'/../database/migrations/2026_12_03_000001_hosting_dashboard.php')->up();
 (require __DIR__.'/../database/migrations/2026_12_16_000003_create_client_accounts.php')->up();
+(require __DIR__.'/../database/migrations/2026_12_16_000004_client_file_access.php')->up();
 (require __DIR__.'/../database/migrations/2026_12_30_000007_site_archives.php')->up();
 (require __DIR__.'/../database/migrations/2026_12_30_000011_site_domains.php')->up();
 $prior = ImportBatch::create(['fingerprint' => str_repeat('a', 64), 'document' => ['source' => 'Forge', 'sites' => []]]);
@@ -104,19 +105,31 @@ try {
     verify(ImportBatch::count() === 1 && DB::table('panel_site')->count() === 2, 'Unexpected site or synthetic import.');
     $p = '/infinity/studio';
     visit($p, 403, 'POST', ['name' => 'Other', 'team' => 'nexus:77']);
-    $slug = json_decode(visit($p, 201, 'POST', ['name' => 'Elm Church', 'team' => 'nexus:42']), true)['slug'];
+    $slug = json_decode(visit($p, 201, 'POST', [
+        'name' => 'Elm Church', 'team' => 'nexus:42',
+        'setup' => ['morning' => 'Sundays at 10', 'pages' => ['about', 'events']],
+    ]), true)['slug'];
     $site = Site::whereSlug($slug)->firstOrFail();
-    $site->rows('domains')->insert(['site_id' => $site->id, 'host' => 'elm.example.org', 'canonical' => true]);
+    verify(str_contains(visit('/infinity'), $slug.'?domains=1'), 'Missing domain assignment action.');
+    verify(str_contains(visit($p.'/'.$slug.'/preview'), 'Sundays at 10'), 'Missing service times.');
+    visit($p.'/'.$slug.'/preview/events');
+    visit($p.'/'.$slug.'/domains', 422, 'POST', ['domain' => 'builder.example.test']);
+    visit($p.'/'.$slug.'/domains', 200, 'POST', ['domain' => 'Elm.Example.Org.', 'aliases' => 'www.elm.example.org']);
+    visit($p.'/'.$slug.'/domains', 409, 'POST', ['domain' => 'different.example.org']);
+    visit($p, 422, 'POST', ['name' => 'Duplicate', 'team' => 'nexus:42', 'domain' => 'www.elm.example.org']);
+    verify(Site::count() === 1 && $site->rows('domains')->count() === 2, 'Partial or duplicate site.');
     $other = Site::create(['slug' => 'other', 'edition' => 'fellowship', 'team' => 'nexus:77', 'name' => 'Hidden', 'draft' => $site->draft]);
     $other->rows('domains')->insert(['site_id' => $other->id, 'host' => 'other.example.org', 'canonical' => true]);
     foreach (['', '/preview', '/preview/assets/file.css'] as $suffix) {
         visit($p.'/other'.$suffix, 404);
     }
     visit($p.'/other', 404, 'PUT', ['version' => 1, 'document' => $site->draft]);
+    visit($p.'/other/domains', 404, 'POST', ['domain' => 'other.example.org']);
     $list = visit('/infinity');
     verify(str_contains($list, 'Elm Church') && ! str_contains($list, 'Hidden'), 'Workspace filter failed.');
     verify(str_contains(visit('/'), 'Builder only'), 'No draft in Sites.');
     verify(str_contains(visit('/sites/create?draft='.$slug), 'elm.example.org'), 'Domain not prefilled from builder.');
+    verify(str_contains(visit('/sites/create?draft='.$slug), 'www.elm.example.org'), 'Missing redirect alias.');
     visit('/sites/create?draft=other', 404);
     $batch = ImportBatch::create(['fingerprint' => str_repeat('f', 64), 'document' => [
         'source' => 'cPanel / WHM', 'sourceServer' => 'old.example.test', 'sites' => [

@@ -1,0 +1,13 @@
+# Managed by Parallax CP for @HOST@
+<VirtualHost *:80>
+    ServerName @HOST@
+    DocumentRoot /var/lib/parallax-cp-edge/@HOST@/acme
+    <Directory /var/lib/parallax-cp-edge/@HOST@/acme>
+        Options None
+        AllowOverride None
+        Require all granted
+    </Directory>
+    RewriteEngine On
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/[A-Za-z0-9_-]+$
+    RewriteRule ^ https://@HOST@%{REQUEST_URI} [R=308,L,NE]
+</VirtualHost>

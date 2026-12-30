@@ -16,6 +16,8 @@ class InfinityOperator
         $user = $request->user();
         $identity = [
             'user' => $user->username,
+            'domainOperator' => $user->is_staff,
+            'panelHost' => config('pcp.hostname'),
             'teams' => [config('infinity.team') => [
                 'role' => $user->is_staff ? 'admin' : 'publisher',
                 'name' => $user->is_staff ? app(PanelBrand::class)->name : $user->client->name,

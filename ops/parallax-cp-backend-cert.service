@@ -1,0 +1,8 @@
+[Unit]
+Description=Renew the Parallax CP private backend certificate
+ConditionPathExists=/etc/parallax-cp/ingress.env
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/parallax-cp/current/ops/backend-tls.sh --reload
+UMask=0077

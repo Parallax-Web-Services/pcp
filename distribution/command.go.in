@@ -1,0 +1,84 @@
+// Code generated from Parallax Control Panel by distribution/bundle.py. DO NOT EDIT.
+package pcpbundle
+
+import (
+	"bytes"
+	"crypto/sha256"
+	_ "embed"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+)
+
+//go:embed pcp.tar.gz
+var payload []byte
+
+const revision = "@PCP_REVISION@"
+
+// Run exposes the bundled control panel alongside the original product commands.
+func Run(product string, args []string, native func([]string) error) error {
+	help := len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help"
+	if help || args[0] != "pcp" {
+		err := native(args)
+		if help && err == nil {
+			fmt.Printf("\n  %s pcp help    Bundled Parallax Control Panel\n", product)
+		}
+		return err
+	}
+	usage := fmt.Sprintf("Usage: %s pcp info | export FILE | install", product)
+	switch {
+	case len(args) == 1 || (len(args) == 2 && (args[1] == "help" || args[1] == "-h" || args[1] == "--help")):
+		fmt.Println(usage)
+		fmt.Println("Export the bundled Laravel panel or install the Nginx-based pilot on a dedicated Ubuntu 24.04 hosting guest with systemd.")
+		return nil
+	case len(args) == 2 && args[1] == "info":
+		fmt.Printf("Parallax Control Panel\nRevision %s\nSHA256 %x\n", revision, sha256.Sum256(payload))
+		return nil
+	case len(args) == 3 && args[1] == "export":
+		return export(args[2])
+	case len(args) == 2 && args[1] == "install":
+		return install()
+	default:
+		return errors.New(usage)
+	}
+}
+
+func export(destination string) error {
+	file, err := os.CreateTemp(filepath.Dir(destination), ".pcp-*.tar.gz")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, err = file.Write(payload)
+	closeErr := file.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	// Publish only a complete file, and preserve any existing destination.
+	return os.Link(file.Name(), destination)
+}
+
+func install() error {
+	if os.Geteuid() != 0 {
+		return errors.New("run pcp install as root on the dedicated hosting guest")
+	}
+	dir, err := os.MkdirTemp("", "parallax-pcp-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	unpack := exec.Command("/usr/bin/tar", "-xzf", "-", "--no-same-owner", "-C", dir)
+	unpack.Stdin = bytes.NewReader(payload)
+	unpack.Stderr = os.Stderr
+	if err := unpack.Run(); err != nil {
+		return err
+	}
+	cmd := exec.Command("/bin/bash", filepath.Join(dir, "pcp", "ops", "install.sh"))
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd.Run()
+}

@@ -1,0 +1,8 @@
+[Unit]
+Description=Pick up cPanel transfer requests
+[Timer]
+OnBootSec=5s
+OnUnitInactiveSec=5s
+AccuracySec=1s
+[Install]
+WantedBy=timers.target

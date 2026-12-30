@@ -3,6 +3,7 @@
 use App\Http\Controllers\AddSiteController;
 use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\ClientController;
+use App\Http\Controllers\FileController;
 use App\Http\Controllers\HostingPlanController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\McpManagementController;
@@ -52,6 +53,8 @@ Route::middleware(['auth', \App\Http\Middleware\PanelAccount::class])->group(fun
         Route::post('/sites/{domain}/dns', [SiteController::class, 'dns'])->middleware('throttle:20,1,site-dns-refresh');
         Route::post('/sites/{domain}/domains', [SiteDomainController::class, 'update'])->middleware('operator')->name('sites.domains');
         Route::post('/sites/{domain}/destination', [SiteController::class, 'destination'])->middleware('operator')->name('sites.destination');
+        Route::get('/sites/{domain}/files', [FileController::class, 'index'])->name('sites.files');
+        Route::post('/sites/{domain}/files', [FileController::class, 'update'])->name('sites.files.update');
         Route::post('/sites/{domain}/action', [SiteController::class, 'action'])->name('sites.action');
         Route::post('/sites/{domain}/native', [SiteController::class, 'activateNative'])->name('sites.native.activate');
     });
