@@ -159,6 +159,13 @@ class HedwigTest(unittest.TestCase):
 
 
 class PostfixTest(unittest.TestCase):
+    def test_collector_without_system_bus_distinguishes_missing_and_unreadable_queues(self):
+        with patch.object(hedwig.Path, "is_dir", return_value=False):
+            with patch.object(hedwig.shutil, "which", return_value=None):
+                self.assertEqual(hedwig.relay_state(None, None, hedwig.Path("/spool")), "absent")
+            with patch.object(hedwig.shutil, "which", return_value="/usr/sbin/postqueue"):
+                self.assertEqual(hedwig.relay_state(None, None, hedwig.Path("/spool")), "unknown")
+
     def test_busy_journal_retries_a_smaller_window_before_advancing(self):
         with patch.object(hedwig, "read", side_effect=[[b""] * 20001, [b"entry"]]) as run:
             self.assertEqual(hedwig.journal(100, 200), ([b"entry"], 150))

@@ -103,20 +103,28 @@ def journal(since, until):
         until = since + (until - since) // 2
 
 
+def relay_state(queue, unit, spool):
+    if queue is not None:
+        return "running"
+    if unit and b"LoadState=loaded" in unit and b"ActiveState=inactive" in unit:
+        return "stopped"
+    # A sandboxed service may have no system bus. Never treat a failed queue
+    # command alone as proof that Postfix is absent.
+    if not shutil.which("postqueue") and not shutil.which("postfix"):
+        if unit and b"LoadState=not-found" in unit:
+            return "absent"
+        if unit is None and not spool.is_dir() and not Path("/etc/postfix").is_dir():
+            return "absent"
+    return "unknown"
+
+
 def collect(since):
     now = int(time.time())
     spool = Path("/var/spool/postfix")
     disk = shutil.disk_usage(spool if spool.is_dir() else "/")
     unit = read("systemctl", "show", "postfix", "--property=LoadState,ActiveState")
     queue = queue_status(read("postqueue", "-j"), now)
-    if queue is not None:
-        state = "running"
-    elif unit and b"LoadState=not-found" in unit and not shutil.which("postqueue"):
-        state = "absent"
-    elif unit and b"LoadState=loaded" in unit and b"ActiveState=inactive" in unit:
-        state = "stopped"
-    else:
-        state = "unknown"
+    state = relay_state(queue, unit, spool)
     entries, through = (None, now) if state == "absent" else journal(since, now)
     return {
         "version": 1, "host": socket.gethostname(), "checked": now, "relay": state,
