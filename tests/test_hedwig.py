@@ -126,6 +126,9 @@ class HedwigTest(unittest.TestCase):
 
         self.assertEqual(exchange({}), 204)
         with sqlite3.connect(self.db) as db:
+            # A real sender can already have a different DKIM key in public DNS.
+            # Exercise the panel's new-key instructions on an unpublished test name.
+            db.execute("UPDATE hedwig_domains SET domain = 'sender.example.test' WHERE id = 1")
             ids = [r[0] for r in db.execute("SELECT id FROM hedwig_keys ORDER BY rowid")]
         self.assertEqual(len(ids), 4)
         (self.work / "requested").write_text(",".join(ids))

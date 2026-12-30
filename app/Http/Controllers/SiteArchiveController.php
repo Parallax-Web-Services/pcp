@@ -32,13 +32,8 @@ class SiteArchiveController
 
     private function known(Request $request, string $domain): bool
     {
-        if (Site::whereKey($domain)->exists()) {
-            return true;
-        }
         try {
-            return $this->native->enabled()
-                ? in_array($domain, $this->native->domains($request->user()->id), true)
-                : $this->host->receipt($domain) !== null;
+            return $this->host->known($domain, $request->user()->id, $this->native);
         } catch (DomainException $error) {
             throw ValidationException::withMessages(['host' => $error->getMessage()]);
         }

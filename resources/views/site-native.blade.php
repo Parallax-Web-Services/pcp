@@ -1,9 +1,9 @@
 @extends('layout')
 @section('title', $domain.' · Parallax CP')
 @section('body')
-<a class="back" href="{{ route('sites.index') }}">← Sites</a>
-<div class="heading"><h1 class="site-name">{{ $domain }}</h1></div>
+@include('partials.site-header', ['nativeMode' => true])
 @if($hostError)<p class="notice error" role="alert">{{ $hostError }}</p>@endif
+@if($tab === 'overview')
 @include('partials.infinity-link', ['sourceDomain' => $domain, 'sourceAliases' => $site?->aliases ?? []])
 <div class="columns">
   <section class="card padded">
@@ -21,6 +21,8 @@
       @if(auth()->user()->is_staff)<a class="button" href="{{ route('hosting-plan.show') }}">Open Aperture plan</a>@endif
     @endif
   </section>
+  @include('partials.site-resolution')
+</div>
   @if($site)
     <section class="card padded">
       <h2>{{ auth()->user()->is_staff && $site->batch ? 'Parachute migration' : 'Site details' }}</h2>
@@ -32,7 +34,6 @@
       @if(auth()->user()->is_staff && $site->batch)<a class="button" href="{{ route('imports.checklist', [$site->batch, $domain]) }}">Open migration checklist</a>@endif
     </section>
   @endif
-</div>
 @if($operation = $route['operation'] ?? null)
   <section class="card padded">
     <h2>Latest activation</h2>
@@ -50,7 +51,7 @@
     </dl>
   </section>
 @endif
-@if($site || ($route['site'] ?? null))
+@elseif($tab === 'settings')
   @include('partials.archive-site')
 @endif
 @endsection

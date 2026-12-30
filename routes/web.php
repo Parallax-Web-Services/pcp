@@ -30,6 +30,8 @@ Route::middleware(['auth', \App\Http\Middleware\PanelAccount::class])->group(fun
     });
     Route::middleware(\App\Http\Middleware\AssignedSite::class)->group(function () {
         Route::get('/sites/{domain}', [SiteController::class, 'show'])->name('sites.show');
+        Route::get('/sites/{domain}/dns', [SiteController::class, 'dns'])->middleware('throttle:180,1,site-dns')->name('sites.dns');
+        Route::post('/sites/{domain}/dns', [SiteController::class, 'dns'])->middleware('throttle:20,1,site-dns-refresh');
         Route::post('/sites/{domain}/action', [SiteController::class, 'action'])->name('sites.action');
         Route::post('/sites/{domain}/native', [SiteController::class, 'activateNative'])->name('sites.native.activate');
     });
@@ -97,6 +99,7 @@ Route::middleware(['auth', \App\Http\Middleware\PanelAccount::class, 'operator']
 });
 
 // The pilot's nginx allowlist sends all additional assets to Laravel.
+Route::get('/workspace.js', [SiteController::class, 'script'])->withoutMiddleware('web');
 Route::get('/hedwig.js', [\App\Http\Controllers\HedwigDomainController::class, 'script'])->withoutMiddleware('web');
 Route::get('/hedwig.css', [\App\Http\Controllers\HedwigController::class, 'stylesheet'])->withoutMiddleware('web');
 Route::post('/hedwig/collect', \App\Http\Controllers\HedwigIngestController::class)

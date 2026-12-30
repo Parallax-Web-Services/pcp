@@ -38,15 +38,7 @@ a:hover { color: white; }
 .wordmark { font-size: 23px; font-weight: 800; letter-spacing: .23em; line-height: 1; }
 .wordmark small { display: block; margin-top: 5px; color: var(--muted); font-size: 9px; letter-spacing: .23em; text-transform: uppercase; }
 .wordmark b { color: #e6c1fd; }
-.bar nav, .account, .site-tools, .search { display: flex; align-items: center; gap: 12px; }
-.bar nav { align-self: stretch; gap: 28px; }
-.bar nav a { position: relative; display: grid; align-items: center; color: #c0bace; text-decoration: none; font-weight: 600; }
-.bar nav a[aria-current], .bar nav a:hover { color: var(--text); }
-.bar nav a[aria-current]::after {
-  content: ""; position: absolute; bottom: -8px; inset-inline: 0; height: 2px;
-  background: var(--gradient); border-radius: 2px;
-}
-.account { margin-left: auto; color: var(--muted); font-size: 13px; }
+.site-tools, .search { display: flex; align-items: center; gap: 12px; }
 main { padding-block: 52px 80px; }
 
 h1, h2, h3, p { margin: 0; }
@@ -179,9 +171,6 @@ details summary { cursor: pointer; font-weight: 650; }
   .brand img { width: 40px; height: 40px; }
   .wordmark { font-size: 19px; }
   .wordmark small { font-size: 8px; }
-  .bar nav { order: 3; width: 100%; gap: 22px; margin-top: 10px; }
-  .bar nav a { min-height: 34px; font-size: 14px; }
-  .bar nav a[aria-current]::after { bottom: -5px; }
   .heading { margin-bottom: 19px; }
   .toolbar { flex-wrap: wrap; }
   .padded, .toolbar { padding: 18px; }
@@ -203,13 +192,11 @@ details summary { cursor: pointer; font-weight: 650; }
   .login h2 { font-size: 24px; }
 }
 @media (max-width: 400px) {
-  .account { gap: 7px; }
   .facts { grid-template-columns: 1fr; gap: 3px; }
   .facts dd { margin-bottom: 8px; }
 }
 @media (forced-colors: active) {
   .gradient { color: CanvasText; background: none; }
-  .bar nav a[aria-current] { text-decoration: underline; }
 }
 
 /* cPanel migration workspace */
@@ -300,17 +287,11 @@ details summary { cursor: pointer; font-weight: 650; }
 .builder-banner { background:#191629; border:1px solid var(--edge); border-radius:14px; margin:18px 0; padding:18px 22px; }
 .builder-banner div { flex: 1 1 240px; overflow-wrap:anywhere; }
 .builder-banner strong { display:block; font-size:1.08rem; }
-@media(max-width:1050px) {
-  .nav-inner:has(a[href$="/infinity"]) { flex-wrap:wrap; gap:4px 14px; padding-block:12px; }
-  .bar nav:has(a[href$="/infinity"]) { order:3; width:100%; min-height:38px; flex-wrap:wrap; gap:8px 18px; }
-  .bar nav:has(a[href$="/infinity"]) a { font-size:13px; }
-}
 @media(max-width:560px) {
   .builder-details div { grid-template-columns: 1fr; gap:2px; }
   .builder-card header .pill { font-size:12px; }
   .builder-banner { padding:14px; gap:9px; }
   .builder-banner .button { font-size:13px; padding-inline:10px; }
-  .bar nav:has(a[href$="/infinity"]) { display:grid; grid-template-columns:max-content max-content; justify-content: start; column-gap:25px; }
 }
 
 /* Add a site without a migration. */
@@ -359,23 +340,14 @@ details summary { cursor: pointer; font-weight: 650; }
 .client-access details { border-top:1px solid var(--line); padding-top:17px; margin-top:17px; }
 .client-password { max-width:510px; margin:0 auto; }
 .client-password button { margin-top:22px; }
-.account span { max-width:14ch; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
-@media(max-width:1140px){
-  .nav-inner { flex-wrap:wrap; gap:6px 12px; padding-block:12px; }
-  .bar nav { order:3; width:100%; min-height:38px; flex-wrap:wrap; gap:9px 20px; }
-  .bar nav a { font-size:13px; }
-}
 @media(max-width:800px){
   .client-grid { grid-template-columns:minmax(0,1fr); gap:0; }
   .client-section { margin:18px; }
   .client-actions { padding:18px; }
 }
 @media(max-width:560px){
-  .bar nav:has(a[href$="/infinity"]) { display:flex; gap:5px 17px; }
-  .account span { max-width:10ch; }
   .client-directory td span { min-width:0; }
 }
-@media(max-width:380px){ .account span { display:none; } }
 
 /* Site archive */
 .archive-site { display:flex; align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap; }
@@ -386,3 +358,94 @@ details summary { cursor: pointer; font-weight: 650; }
 .delete-site button { color:#ffd0dc; border-color:#91435e; background:#401d2d; }
 .delete-site button:hover { background:#632439; }
 .delete-link { color:#ffaac1; padding:9px 4px; }
+
+/* Authenticated workspace */
+.workspace { display:grid; grid-template-columns:224px minmax(0,1fr); align-items:start; }
+.sidebar { position:sticky; top:0; display:flex; flex-direction:column; height:100dvh; overflow:auto;
+  background:#100f19; border-right:1px solid var(--line); }
+.workspace-head { display:flex; align-items:center; justify-content:space-between; padding:28px 20px; }
+.workspace-head img { width:44px; height:44px; }
+.workspace-head .wordmark { font-size:21px; }
+.workspace-menu { display:flex; flex:1; flex-direction:column; justify-content:space-between; gap:22px; padding:6px 12px 16px; }
+.workspace-menu nav { display:grid; gap:5px; }
+.workspace-menu nav a { display:flex; align-items:center; gap:14px; min-height:48px; padding:12px 15px;
+  text-decoration:none; color:#cec8e0; font-size:14px; font-weight:630; border-radius:10px; line-height:1.25; }
+.workspace-menu nav a:hover { background:#1b1827; color:white; }
+.workspace-menu nav a[aria-current] { color:#ead5ff; background:#2d203e; box-shadow:inset 3px 0 #bb83fb; }
+.workspace-menu nav .ui-icon { width:19px; height:19px; color:#b5acc8; }
+.workspace-menu nav a[aria-current] svg { color:#d7acff; }
+.workspace-menu small { display:block; color:#aca3c0; margin-top:4px; font-size:12px; font-weight:450; }
+.workspace-account { display:flex; gap:10px; justify-content:space-between; align-items:center; margin-top:auto;
+  border-top:1px solid var(--line); padding:18px 10px 0; font-size:14px; overflow-wrap:anywhere; }
+.workspace-account button { padding:10px; min-width:42px; }
+.workspace-account svg { width:18px; height:18px; }
+.menu-toggle, .web-dns button[hidden] { display:none; }
+.workspace .shell { width:min(1220px, calc(100% - clamp(46px, 6vw, 96px))); padding-block:42px 70px; }
+.workspace .heading { flex-wrap:wrap; }
+.workspace h1 { font-size:clamp(30px,3.1vw,44px); letter-spacing:-.045em; }
+.site-heading h1 { font-size:clamp(26px,2.8vw,38px); }
+.site-heading .site-tools { width:auto; }
+.site-tabs { display:flex; flex-wrap:wrap; gap:6px 22px; border-bottom:1px solid var(--line); margin:0 0 24px; }
+.site-tabs a { padding:10px 1px; color:#bcb4cf; font-size:14px; font-weight:600; text-decoration:none; border-bottom:2px solid transparent; }
+.site-tabs a:hover, .site-tabs a[aria-current] { color:var(--link); border-color:var(--purple); }
+.site-directory .toolbar { padding:15px 19px; flex-wrap:wrap; }
+.site-directory .search { max-width:100%; }
+.site-directory .search input { width:clamp(180px,22vw,350px); }
+.archive-link { display:flex; gap:8px; align-items:center; text-decoration:none; font-size:14px; font-weight:600; }
+.site-directory :is(td,th) { padding-inline:clamp(10px,1.25vw,20px); }
+.site-domain { display:flex; gap:5px; align-items:center; }
+.external-site { flex:none; display:inline-grid; place-items:center; width:30px; height:30px; vertical-align:middle;
+  border-radius:7px; color:#b3a0d6; }
+.external-site:hover { background:#332247; color:white; }
+.site-directory .mono a { text-decoration:none; color:#c8c1dd; }
+.site-directory .mono a:hover { text-decoration:underline; }
+.site-directory .builder-edit { margin-top:0; }
+.dns-line { display:flex; align-items:center; gap:8px; }
+[data-dns-state] { display:inline-flex; align-items:center; gap:7px; white-space:nowrap; font-weight:650; color:#ffc690; font-size:13px; }
+[data-dns-state]::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; }
+[data-dns-state=resolved] { color:#93e0bd; }
+[data-dns-state=checking], [data-dns-state=private] { color:var(--muted); }
+[data-dns-state=missing], [data-dns-state=servfail], [data-dns-state=empty] { color:#ff9faf; }
+.web-dns button { min-height:34px; padding:6px 10px; gap:6px; }
+.web-dns button:disabled { opacity:.65; }
+.dns-compact .dns-line { gap:3px; }
+.dns-compact button { background:transparent; border-color:transparent; color:#afa3c6; padding:6px; min-height:30px; }
+.dns-compact button:hover { color:white; background:#31233e; }
+.dns-compact [data-dns-addresses] { color:#bfb6d2; max-width:21ch; font-size:12px; }
+.dns-full .dns-line { margin:14px 0; justify-content:space-between; }
+[data-dns-records] section { border-top:1px solid var(--line); padding:13px 0 5px; }
+[data-dns-records] h3 { font-size:14px; margin-bottom:7px; }
+[data-dns-records] section div { display:grid; grid-template-columns:60px 1fr; font-size:13px; margin-block:4px; overflow-wrap:anywhere; }
+[data-dns-records] section div span:first-child { color:var(--muted); }
+.site-resolution .hint:last-child { margin:0; }
+@media(min-width:981px) and (max-width:1150px) {
+  .workspace { grid-template-columns:194px minmax(0,1fr); }
+  .workspace-menu nav a { gap:10px; padding:12px; }
+  .site-directory :is(th,td) { padding-inline:9px; }
+}
+@media(max-width:980px) {
+  .workspace { display:block; }
+  .sidebar { height:auto; position:static; border-right:0; border-bottom:1px solid var(--line); }
+  .workspace-head { padding:15px 18px; }
+  .workspace-head img { width:38px; height:38px; }
+  .workspace-head .wordmark { font-size:18px; }
+  .menu-toggle:not([hidden]) { display:inline-flex; gap:8px; }
+  .workspace-head:has(.menu-toggle:not([hidden])[aria-expanded=false]) + .workspace-menu { display:none; }
+  .workspace-menu nav { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .workspace-menu nav a { gap:9px; padding:10px; overflow-wrap:anywhere; }
+  .workspace .shell { padding-block:26px 50px; width:calc(100% - 34px); }
+}
+@media(max-width:680px) {
+  .site-directory .toolbar { padding:14px 16px; gap:14px; }
+  .site-directory td { padding-inline:0; }
+  .site-directory td[data-label] { align-items:center; }
+  .dns-compact .dns-line { justify-content:flex-end; }
+  .dns-compact [data-dns-addresses] { text-align:right; }
+  .site-domain { justify-content:space-between; }
+  .external-site, .dns-compact button { height:40px; width:40px; }
+  .site-tabs { gap:0 16px; }
+  .site-tabs a { font-size:13px; }
+  .sites-heading .site-tools { width:auto; flex-wrap:wrap; gap:10px; }
+  .sites-heading .button { padding-inline:12px; gap:8px; }
+}
+@media(forced-colors:active) { .workspace nav a[aria-current] { text-decoration:underline; } }

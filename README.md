@@ -8,9 +8,17 @@ A free, open-source hosting control panel built around a Laravel control surface
 
 **Infinity Builder** runs inside the operator dashboard. **Fellowship** is the church edition. Open a project from Infinity Builder, the Sites directory or a matching Parachute review. The editor shares drafts, private media and versions with the builder installation. [Connect an Infinity workspace](docs/INFINITY.md).
 
+## Navigate the workspace
+
+Start in **Sites**. Select a domain for hosting and public DNS, or use the arrow beside it to open its public HTTPS address in a separate tab. That address follows public DNS and may still lead to the original host during a migration. Private preview listeners stay on loopback. Builder-only projects open their authenticated draft preview.
+
+For public site names, PCP checks A and AAAA records with Google and Cloudflare as rows enter view. Answers are cached for five minutes on success and 30 seconds otherwise. Select the refresh icon to recheck, or open **Overview** to compare the two providers. A successful lookup confirms name resolution only.
+
+Operators can use **Servers** for Aperture plans, **Migrations** for Parachute, **Clients** for access and **Email** for HEDWIG. Clients get their own account and assigned sites. Infinity Builder appears when the signed-in account has access. Available hosting tabs depend on the site and account.
+
 ## Archive or delete a site
 
-Operators can open a domain in **Sites** and choose **Archive site**. Find it again under **Sites → Archived** by domain or alias. Archiving pauses client hosting access and hides the site from the main directory. **Restore** brings back the entry and any remaining assignments.
+Operators can open a domain in **Sites** and choose **Settings → Archive site**. Find it again under **Sites → Archived** by domain or alias. Archiving pauses client hosting access and hides the site from the main directory. **Restore** brings back the entry and any remaining assignments.
 
 To remove an archived entry permanently, select **Delete…**, type the exact primary domain and choose **Delete from PCP**. This deletes its directory settings and client hosting assignments. PCP remembers the domain to keep host discovery from recreating the entry. **Add site** can reconnect the domain later with fresh settings.
 

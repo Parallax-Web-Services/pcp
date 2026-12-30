@@ -32,6 +32,27 @@ def site(domain="shop.example.test", directory="public_html", action="archive"):
 
 
 class CpanelReviewTests(unittest.TestCase):
+    def test_web_resolution_across_both_providers(self):
+        def check(answers):
+            def lookup(query):
+                _, provider, kind = query
+                return query, answers[provider][kind]
+            with patch.object(dns_review, "lookup", side_effect=lookup):
+                return dns_review.web_resolution("shop.example.org")
+
+        for code, expected in [("NOERROR", "empty"), ("NXDOMAIN", "missing"), ("SERVFAIL", "servfail"),
+                               ("UNAVAILABLE", "unknown")]:
+            answers = {p: {k: record(code) for k in dns_review.TYPES} for p in dns_review.RESOLVERS}
+            self.assertEqual(check(answers)["state"], expected)
+        v6 = "2606:4700:4700::1111"
+        answers = {p: {"A": record(), "AAAA": record(addresses=[v6])} for p in dns_review.RESOLVERS}
+        self.assertEqual(check(answers)["state"], "resolved")
+        self.assertEqual(check(answers)["addresses"], [v6])
+        answers["Google"]["AAAA"] = record("SERVFAIL")
+        self.assertEqual(check(answers)["state"], "partial")
+        answers["Google"]["AAAA"] = record()
+        self.assertEqual(check(answers)["state"], "partial")
+
     def test_ns_fallback_is_per_resolver_and_does_not_override_web_routing(self):
         row = site("shop.example.test")
         row["aliases"] = ["v6.example.test", "missing.example.test", "www.example.test", "*.example.test"]

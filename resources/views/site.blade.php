@@ -1,8 +1,8 @@
 @extends('layout')
 @section('title', $domain.' · Parallax CP')
 @section('body')
-<a class="back" href="{{ route('sites.index') }}">← Sites</a>
-<div class="heading"><h1 class="site-name">{{ $domain }}</h1>@include('status')</div>
+@include('partials.site-header', ['nativeMode' => false])
+@if($tab === 'overview')
 @include('partials.infinity-link', ['sourceDomain' => $domain, 'sourceAliases' => $site?->aliases ?? []])
 <div class="columns">
   <section class="card padded">
@@ -22,6 +22,9 @@
       <dt>Domain aliases</dt><dd>{{ implode(', ', $site?->aliases ?? []) ?: '—' }}</dd>
       <dt>Requested PHP</dt><dd>{{ $site?->requested_php ?: 'Unspecified' }}</dd>
       @if($state)
+        @if($state['active'] ?? false)
+          <dt>Current release</dt><dd><a class="mono" href="{{ route('sites.show', [$domain, 'tab' => 'deployments']) }}">{{ substr($state['active'], 0, 12) }}</a></dd>
+        @endif
         <dt>Installed runtime</dt><dd>PHP {{ $state['php'] }}</dd>
         <dt>Document root</dt><dd class="mono">{{ $state['webroot'] }}/</dd>
         @if(auth()->user()->is_staff)<dt>Site user / database</dt><dd class="mono">{{ $state['user'] }}</dd>@endif
@@ -38,6 +41,9 @@
       </form>
     @endunless
   </section>
+  @include('partials.site-resolution')
+</div>
+@elseif($tab === 'backups')
   <section class="card padded">
     <h2>Backups</h2>
     @if($state['backups'] ?? [])
@@ -51,7 +57,7 @@
       <p class="hint">Restored from <code>{{ $state['restored_from'] }}</code>.</p>
     @endif
   </section>
-</div>
+@elseif($tab === 'deployments')
 <section class="card">
   <div class="toolbar"><h2>Git releases</h2></div>
   @if($state['releases'] ?? [])
@@ -79,8 +85,9 @@
   @endif
   @if($state && auth()->user()->is_staff)<p class="foot">Deploy a Git bundle on the hosting server with <code>sudo parallax-cp deploy {{ $domain }} SITE.bundle COMMIT</code>.</p>@endif
 </section>
-@if($state['active'] ?? false)
+@elseif($tab === 'schedules')
   @include('schedules')
+@elseif($tab === 'settings')
+  @include('partials.archive-site')
 @endif
-@include('partials.archive-site')
 @endsection

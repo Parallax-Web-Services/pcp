@@ -2,10 +2,18 @@
 
 namespace App\Services;
 
+use App\Models\Site;
 use DomainException;
 
 class Hosting
 {
+    public function known(string $domain, int $operator, NativeHosting $native): bool
+    {
+        return Site::whereKey($domain)->exists() || ($native->enabled()
+            ? in_array($domain, $native->domains($operator), true)
+            : $this->receipt($domain) !== null);
+    }
+
     public function domains(): array
     {
         return array_map(fn ($path) => basename($path, '.json'), glob(config('pcp.receipts').'/*.json') ?: []);

@@ -174,6 +174,35 @@ def summarize(responses, origin):
     return {"status": status, "addresses": sorted(found), "responses": responses}
 
 
+def web_resolution(name):
+    """Check public A and AAAA records without a migration origin or a delegation walk."""
+    name = dns_name(name)
+    responses = {provider: {} for provider in RESOLVERS}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        queries = [(name, provider, kind) for provider in RESOLVERS for kind in TYPES]
+        for (_, provider, kind), result in pool.map(lookup, queries):
+            responses[provider][kind] = result
+
+    records = [record for answers in responses.values() for record in answers.values()]
+    codes = {r["code"] for r in records}
+    ips = sorted({ip for r in records for ip in r["addresses"]})
+    if ips:
+        complete = codes == {"NOERROR"} and all(
+            any(record["addresses"] for record in answers.values()) for answers in responses.values()
+        )
+        state = "resolved" if complete else "partial"
+    elif codes == {"NOERROR"}:
+        state = "empty"
+    elif codes == {"NXDOMAIN"}:
+        state = "missing"
+    elif codes == {"SERVFAIL"}:
+        state = "servfail"
+    else:
+        state = "unknown"
+    return {"state": state, "addresses": ips, "responses": responses,
+            "checkedAt": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+
+
 def audit(sites):
     names = sorted({name for row in sites for name in [row["domain"], *row.get("aliases", [])] if not name.startswith("*.")})
     observed = {}
@@ -206,7 +235,9 @@ def audit(sites):
 if __name__ == "__main__":
     import sys
     try:
-        sites = json.load(sys.stdin)
-        print(json.dumps(audit(sites)))
+        if sys.argv[1:] == ["--web"]:
+            print(json.dumps(web_resolution(json.load(sys.stdin))))
+        else:
+            print(json.dumps(audit(json.load(sys.stdin))))
     except (ValueError, TypeError, KeyError) as error:
         sys.exit(str(error))

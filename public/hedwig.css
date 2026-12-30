@@ -1,8 +1,3 @@
-@media(max-width:1120px){
-  .nav-inner:has(a[href$="/hedwig"]){flex-wrap:wrap;gap:4px 14px;padding-block:12px}
-  .bar nav:has(a[href$="/hedwig"]){order:3;width:100%;min-height:38px;flex-wrap:wrap;gap:8px 18px}
-  .bar nav:has(a[href$="/hedwig"]) a{font-size:13px}
-}
 .hw {--mint:#8de2bd; --amber:#ffca85; --red:#ff9eab; overflow-wrap:anywhere}
 .hw-title,.hw-brand,.hw-line,.hw-title nav,.hw-meta,.hw-filters,.hw-filters form:last-child,.hw-filters form>div,.hw-totals{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .hw-title,.hw-line,.hw-meta,.hw-filters{justify-content:space-between}

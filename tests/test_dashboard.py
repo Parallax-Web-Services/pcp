@@ -265,7 +265,7 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(op.post("/sites", domain=domain, aliases="alias.example")[1], path)
         op.post("/sites", domain="beta.example")
         client, profile, _ = self.enroll_client(op, "alice", [domain, "beta.example"])
-        self.assertIn(b"Archive site", op.request(path)[2])
+        self.assertIn(b"Archive site", op.request(path + "?tab=settings")[2])
         self.assertNotIn(b"Archive site", client.request(path)[2])
         self.assertEqual(client.request("/sites/archived")[0], 403)
         self.assertEqual(client.post(path + "/archive")[0], 403)
@@ -280,6 +280,7 @@ class DashboardTest(unittest.TestCase):
         self.assertNotIn(domain.encode(), op.request("/sites/archived?q=beta")[2])
         self.assertNotIn(domain.encode(), client.request("/")[2])
         self.assertEqual(client.request(path)[0], 404)
+        self.assertEqual(op.request(path + "/dns")[0], 404)
         for user in (op, client):
             self.assertEqual(user.post(path + "/action", operation="prepare")[0], 404)
         self.assertIn(b"access paused", op.request(profile)[2])
@@ -343,6 +344,37 @@ class DashboardTest(unittest.TestCase):
                 self.assertEqual(op.post("/sites", domain=domain)[1], path)
             self.assertEqual(receipt.read_text(), state)
             self.assertIn(domain.encode(), op.request("/")[2])
+
+    def test_workspace_roles_and_public_site_links(self):
+        operator = self.sign_in()
+        domain = "demo.example.org"
+        path = "/sites/" + domain
+        operator.post("/sites", domain=domain)
+        operator.post("/sites", domain="private.pcp.test")
+        home = operator.request("/")[2]
+        for link in [b"Servers", b"Clients", b"Migrations", b"Email", b"workspace.js"]:
+            self.assertIn(link, home)
+        for body in [home, operator.request(path)[2]]:
+            self.assertIn(b'href="https://demo.example.org/" target="_blank" rel="noopener noreferrer"', body)
+            self.assertIn(b'/sites/demo.example.org/dns"', body)
+            self.assertNotIn(b'https://private.pcp.test/', body)
+        self.assertEqual(operator.request("/sites/absent.example.org/dns")[0], 404)
+        self.assertEqual(operator.request(path + "/dns", fields={})[0], 419)
+        self.assertEqual(operator.request(path + "?tab=schedules")[0], 404)
+        client, _, _ = self.enroll_client(operator, "user", ["private.pcp.test"])
+        client_home = client.request("/")[2]
+        self.assertIn(b"My account", client_home)
+        self.assertIn(b"My sites", client_home)
+        for link in [b"Servers", b"Clients", b"Migrations", b"HEDWIG", b"Infinity Builder", domain.encode()]:
+            self.assertNotIn(link, client_home)
+        self.assertEqual(client.request(path + "/dns")[0], 404)
+        self.assertEqual(client.post(path + "/dns")[0], 404)
+        assigned = "/sites/private.pcp.test"
+        self.assertEqual(json.loads(client.request(assigned + "/dns")[2])["state"], "private")
+        self.assertEqual(client.request(assigned + "?tab=settings")[0], 404)
+        self.assertNotIn(b"Settings", client.request(assigned)[2])
+        self.assertIn(b"Git releases", client.request(assigned + "?tab=deployments")[2])
+        self.assertIn(b"No backups recorded", client.request(assigned + "?tab=backups")[2])
 
     def test_expired_client_setup(self):
         op = self.sign_in()

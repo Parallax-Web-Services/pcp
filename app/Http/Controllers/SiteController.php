@@ -7,6 +7,7 @@ use App\Models\SiteArchive;
 use App\Services\Hosting;
 use App\Services\InfinityWorkspace;
 use App\Services\NativeHosting;
+use App\Services\SiteDns;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -14,6 +15,23 @@ use Illuminate\Support\Str;
 class SiteController
 {
     public function __construct(private Hosting $host, private NativeHosting $native) {}
+
+    public function dns(Request $request, string $domain, SiteDns $dns)
+    {
+        $domain = $this->host->domain($domain);
+        try {
+            abort_unless($this->host->known($domain, $request->user()->id, $this->native), 404);
+        } catch (DomainException) {
+            abort(503, 'Host inventory unavailable.');
+        }
+
+        return response()->json($dns->check($domain, $request->isMethod('post')));
+    }
+
+    public function script()
+    {
+        return response()->file(public_path('workspace.js'), ['Content-Type' => 'text/javascript; charset=UTF-8']);
+    }
 
     public function index(Request $request, InfinityWorkspace $workspace)
     {
@@ -96,7 +114,24 @@ class SiteController
         }
         [$domain, $site, $state] = $this->lookup($domain);
 
-        return view('site', compact('domain', 'site', 'state'));
+        $tabs = ['overview' => 'Overview', 'deployments' => 'Deployments'];
+        if ($state['active'] ?? false) {
+            $tabs['schedules'] = 'Schedules';
+        }
+        $tabs['backups'] = 'Backups';
+
+        return view('site', compact('domain', 'site', 'state') + $this->navigation($request, $tabs));
+    }
+
+    private function navigation(Request $request, array $tabs, bool $canArchive = true): array
+    {
+        if ($canArchive && $request->user()->is_staff) {
+            $tabs['settings'] = 'Settings';
+        }
+        $tab = $request->query('tab', 'overview');
+        abort_unless(is_string($tab) && isset($tabs[$tab]), 404);
+
+        return compact('tabs', 'tab');
     }
 
     public function action(Request $request, string $domain)
@@ -104,6 +139,11 @@ class SiteController
         abort_if($this->native->enabled(), 404);
         [$domain, $site, $state] = $this->lookup($domain);
         $operation = $request->input('operation');
+        $destination = match ($operation) {
+            'activate' => [$domain, 'tab' => 'deployments'],
+            'schedule', 'disable-job' => ($state['active'] ?? false) ? [$domain, 'tab' => 'schedules'] : $domain,
+            default => $domain,
+        };
         try {
             if ($operation === 'prepare' && $site && ! $state) {
                 if ($site->requested_php && ! preg_match('/^(?:php[- ]?)?(?:83|8\.3(?:\.\d{1,2})?)$/iD', $site->requested_php)) {
@@ -128,10 +168,10 @@ class SiteController
             }
             $this->host->request($operation, $domain, $arguments);
         } catch (DomainException $e) {
-            return to_route('sites.show', $domain)->withErrors(['host' => $e->getMessage()]);
+            return to_route('sites.show', $destination)->withErrors(['host' => $e->getMessage()]);
         }
 
-        return to_route('sites.show', $domain)->with('status', 'The host confirmed the operation.');
+        return to_route('sites.show', $destination)->with('status', 'The host confirmed the operation.');
     }
 
     private function showNative(Request $request, string $domain)
@@ -154,8 +194,9 @@ class SiteController
             $hostError = $error->getMessage();
         }
 
+        $navigation = $this->navigation($request, ['overview' => 'Overview'], $site || ($route['site'] ?? null));
         return response()->view(
-            'site-native', compact('domain', 'site', 'route', 'key', 'retryKey', 'hostError'), $hostError ? 503 : 200,
+            'site-native', compact('domain', 'site', 'route', 'key', 'retryKey', 'hostError') + $navigation, $hostError ? 503 : 200,
         );
     }
 
