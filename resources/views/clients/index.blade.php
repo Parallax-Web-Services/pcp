@@ -14,8 +14,40 @@
         <tr>
           <td><a class="domain" href="{{ route('clients.edit', $client) }}">{{ $client->name }}</a></td>
           <td data-label="Username"><span class="mono">{{ $client->user->username }}</span></td>
-          <td data-label="Hosting">{{ count($client->hosting) }}</td>
-          <td data-label="Infinity Builder">{{ count($client->builders) }}</td>
+          <td data-label="Hosting">
+            @if($client->hosting)
+              @php($domainCount = array_sum(array_map(fn ($site) => count($groups[$site]['domains']), $client->hosting)))
+              <div class="client-host-list">
+                <strong>{{ count($client->hosting) }} {{ count($client->hosting) === 1 ? 'site' : 'sites' }} · {{ $domainCount }} {{ $domainCount === 1 ? 'domain' : 'domains' }}</strong>
+                @foreach($client->hosting as $site)
+                  <div>
+                    @if($paused->containsStrict($site))
+                      {{ $groups[$site]['primary'] }} <small>Archived · access paused</small>
+                    @else
+                      <a href="{{ route('sites.show', [$site, 'tab' => 'domains']) }}">{{ $groups[$site]['primary'] }}</a>
+                    @endif
+                    @if($groups[$site]['aliases'])<small>{{ implode(', ', $groups[$site]['aliases']) }}</small>@endif
+                  </div>
+                @endforeach
+              </div>
+            @else
+              <span class="muted">No hosting</span>
+            @endif
+          </td>
+          <td data-label="Infinity Builder">
+            @if($client->builders)
+              <div class="client-host-list">
+                <strong>{{ count($client->builders) }} {{ count($client->builders) === 1 ? 'project' : 'projects' }}</strong>
+                @foreach($client->builders as $grant)
+                  @if($project = $builders->get($grant))
+                    <div>{{ $project['name'] }}<small>{{ implode(', ', $project['domains']) ?: $project['slug'] }}</small></div>
+                  @endif
+                @endforeach
+              </div>
+            @else
+              <span class="muted">No projects</span>
+            @endif
+          </td>
           <td data-label="Account"><span class="pill {{ $client->status() === 'Active' ? 'live' : '' }}">{{ $client->status() }}</span></td>
         </tr>
       @endforeach

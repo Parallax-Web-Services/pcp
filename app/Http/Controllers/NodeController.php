@@ -17,10 +17,14 @@ class NodeController
     {
         $nodes = $this->directory->nodes();
         $shared = array_count_values(array_merge([], ...array_values($nodes ?? [])));
+        $follower = $this->directory->follower();
+        // Provider labels belong to this operator's inventory, outside the shared address feed.
+        $providers = $follower ? collect() : DB::table('cloud_nodes')->whereNotNull('provider')
+            ->orderBy('provider')->pluck('provider', 'hostname');
 
         return view('nodes', [
             'nodes' => $nodes, 'local' => $this->directory->local(),
-            'follower' => $this->directory->follower(), 'shared' => $shared,
+            'follower' => $follower, 'shared' => $shared, 'providers' => $providers,
         ]);
     }
 
@@ -30,6 +34,7 @@ class NodeController
         $data = $request->validate([
             'hostname' => ['required', 'string', 'max:254'],
             'addresses' => ['required', 'string', 'max:512'],
+            'provider' => ['nullable', 'string', 'max:64', 'not_regex:/[<>\p{Cc}\p{Cf}]/u'],
         ]);
         $name = strtolower(rtrim($data['hostname'], '.'));
         if (! SiteDns::publicName($name)) {
@@ -48,12 +53,16 @@ class NodeController
             throw ValidationException::withMessages(['addresses' => 'Enter one to eight public addresses.']);
         }
 
-        DB::transaction(function () use ($name, $addresses) {
+        $values = ['addresses' => json_encode($addresses, JSON_THROW_ON_ERROR)];
+        if (array_key_exists('provider', $data)) {
+            $values['provider'] = $data['provider'];
+        }
+        DB::transaction(function () use ($name, $values) {
             $nodes = DB::table('cloud_nodes');
             if ($nodes->count() >= 128 && ! (clone $nodes)->where('hostname', $name)->exists()) {
                 throw ValidationException::withMessages(['hostname' => 'The directory supports 128 hostnames.']);
             }
-            $nodes->updateOrInsert(['hostname' => $name], ['addresses' => json_encode($addresses, JSON_THROW_ON_ERROR)]);
+            $nodes->updateOrInsert(['hostname' => $name], $values);
         });
 
         return to_route('nodes.index')->with('status', "Saved $name. Public DNS is unchanged.");

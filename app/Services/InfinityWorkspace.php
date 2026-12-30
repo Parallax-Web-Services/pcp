@@ -93,14 +93,18 @@ class InfinityWorkspace
             return $links;
         }
         $user = auth()->user();
-        $hosting = Site::query();
-        if (! $user->is_staff) {
-            $hosting->whereIn('domain', $user->client->hosting)
-                ->whereNotIn('domain', SiteArchive::select('domain'));
+        $keys = Site::pluck('domain');
+        if (! app(NativeHosting::class)->enabled()) {
+            $keys = $keys->merge(app(Hosting::class)->domains());
         }
-        foreach ($hosting->get(['domain', 'aliases']) as $site) {
-            if ($match = $this->match($site->domain, $site->aliases ?? [])) {
-                $links[$match['slug']]['hosting'] = ['url' => route('sites.show', $site->domain), 'name' => $site->domain];
+        if (! $user->is_staff) {
+            $keys = $keys->intersect($user->client->hosting);
+        }
+        $keys = $keys->diff(SiteArchive::withTrashed()->pluck('domain'));
+        foreach (app(SiteDomains::class)->groups($keys) as $key => $names) {
+            if ($match = $this->match($key, $names['domains'])) {
+                $primary = $names['primary'];
+                $links[$match['slug']]['hosting'] = ['url' => route('sites.show', $primary), 'name' => $primary];
             }
         }
         if (! $user->is_staff) {

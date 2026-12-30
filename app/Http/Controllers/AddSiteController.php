@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Client;
 use App\Models\Site;
 use App\Models\SiteArchive;
 use App\Services\Hosting;
 use App\Services\InfinityWorkspace;
 use App\Services\NativeHosting;
+use App\Services\SiteDomains;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,19 +24,25 @@ class AddSiteController
             abort_unless($draft, 404);
         }
 
-        return view('site-create', ['draft' => $draft, 'nativeMode' => $native->enabled()]);
+        $client = $request->validate(['client' => 'nullable|integer|exists:pcp_clients,user_id']);
+
+        return view('site-create', [
+            'draft' => $draft, 'nativeMode' => $native->enabled(), 'selectedClient' => $client['client'] ?? null,
+            'clients' => Client::with('user')->orderBy('name')->get(),
+        ]);
     }
 
-    public function store(Request $request, Hosting $host, NativeHosting $native)
+    public function store(Request $request, Hosting $host, NativeHosting $native, SiteDomains $names)
     {
         $data = $request->validate([
+            'client' => 'nullable|integer|exists:pcp_clients,user_id',
             'domain' => ['required', 'string', 'max:254'],
             'aliases' => ['nullable', 'string', 'max:8192'],
         ]);
-        $domain = $this->hostname($data['domain'], 'domain');
+        $domain = $names->hostname($data['domain'], 'domain');
         $aliases = [];
         foreach (preg_split('/[\s,]+/', $data['aliases'] ?? '', -1, PREG_SPLIT_NO_EMPTY) as $alias) {
-            $name = $this->hostname($alias, 'aliases');
+            $name = $names->hostname($alias, 'aliases');
             if ($name === $domain || in_array($name, $aliases, true)) {
                 throw ValidationException::withMessages(['aliases' => "Enter $name only once."]);
             }
@@ -46,18 +54,15 @@ class AddSiteController
             return to_route('sites.create')->withInput()->withErrors(['domain' => $error->getMessage()]);
         }
 
-        DB::transaction(function () use ($domain, $aliases, $configured, $request) {
+        DB::transaction(function () use ($domain, $aliases, $configured, $request, $names, $data) {
             // An explicit Add site can reconnect a previously removed host without its old grants.
             $deleted = SiteArchive::onlyTrashed()->where('domain', $domain)->first();
             if ($deleted) {
                 $configured = array_diff($configured, [$domain]);
             }
-            $reserved = array_fill_keys(array_filter([...$configured, ...SiteArchive::pluck('domain'),
-                config('pcp.hostname'), $request->getHost()]), true);
-            foreach (Site::select('domain', 'aliases')->cursor() as $site) {
-                foreach ([$site->domain, ...($site->aliases ?? [])] as $taken) {
-                    $reserved[strtolower(rtrim($taken, '.'))] = true;
-                }
+            $reserved = $names->reserved($configured, $request->getHost());
+            foreach (SiteArchive::onlyTrashed()->whereIn('domain', $aliases)->pluck('domain') as $removed) {
+                $reserved[$removed] = true;
             }
             foreach ([$domain, ...$aliases] as $name) {
                 if (isset($reserved[$name])) {
@@ -76,22 +81,13 @@ class AddSiteController
             $site->updated_at = now();
             $site->save();
             $deleted?->forceDelete();
+            if (isset($data['client'])) {
+                $client = Client::lockForUpdate()->findOrFail($data['client']);
+                $client->hosting = array_values(array_unique([...$client->hosting, $domain]));
+                $client->save();
+            }
         });
 
         return to_route('sites.show', $domain)->with('status', "$domain was added to Sites. Hosting and DNS are unchanged.");
-    }
-
-    private function hostname(string $value, string $field): string
-    {
-        $name = strtolower(trim($value));
-        if (str_ends_with($name, '.')) {
-            $name = substr($name, 0, -1);
-        }
-        // Match siteconfig.check_domain so every entry can reach private hosting.
-        if (strlen($name) > 253 || ! preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/D', $name)) {
-            throw ValidationException::withMessages([$field => 'Enter a domain such as example.org without a protocol, port or path.']);
-        }
-
-        return $name;
     }
 }

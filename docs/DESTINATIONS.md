@@ -8,6 +8,8 @@ Choose one PCP installation as the directory server. Under **Servers → Cloud n
 
 A hostname accepts up to eight public addresses. The directory holds up to 128 hostnames. Several names can share the same IP. The directory contains no customer domains, login details or private addresses. It does not modify system hostname resolution or DNS records.
 
+Use **Hosting provider** when registering a hostname or choose **Manage** in its row to edit the provider tag. Select an existing label, enter a new one or leave the field blank for **Unassigned**. Tags are visible on the directory server only and do not affect routing checks or the feed sent to peers.
+
 ## Connect another node
 
 On the directory server, run the following command from the installed PCP release with the panel environment loaded. Replace the example hostname with a registered peer. This issues a new read-only token for that peer and immediately revokes its previous one. Keep the output private.
@@ -25,7 +27,9 @@ Followers cache valid directory data for five minutes. A manual site recheck ask
 
 ## Check a site
 
-A site defaults to the local node. Operators can choose a different node in **Sites → domain → Settings** and can optionally set one of two checks.
+The Sites list checks the primary domain. Open **Domains** for a separate result and an **Edit check** link for each hostname. Making a different name primary preserves the checks on both names. For example, a site's primary name can have a homepage title check while its other names redirect to that homepage.
+
+Each name defaults to the local node. Operators can choose a different node in **Settings** and can optionally set one of two checks.
 
 - Enter the exact homepage title to catch a default virtual host or the wrong site on a shared address. PCP reads at most the first 64 KiB of UTF-8 HTML from the public homepage and compares the first title, with whitespace normalized.
 - Enter the expected first HTTPS redirect for an intentional redirect. Use an absolute URL with a path if needed. PCP compares the first response only. Query strings and fragments are hidden and count as a mismatch.
@@ -34,4 +38,6 @@ A site defaults to the local node. Operators can choose a different node in **Si
 
 PCP sends a TLS-verified request for the site's root to each matching public IP with the site's hostname. It uses HEAD unless a title check requires GET. It never follows a redirect or connects to a mismatched address. A correct IP alone cannot establish which application or release served the request. Even a correct title or redirect verifies only that particular response. Healthy checks are cached for five minutes and failures for 30 seconds. A manual recheck bypasses the panel cache. Public resolvers can still cache old records.
 
-Assigned clients can view and refresh their own site results. Only operators can edit expectations or view the cloud inventory. Archiving preserves expectations. Deleting a site from the panel clears them.
+Green indicates a successful local match. On shared addresses an IP match alone is inconclusive. Blue **Redirect OK** confirms the expected first redirect on the local address. Amber **Other node** and **Peer redirect** call out traffic on another node even when its response matches the configured expectation. **Deployed** describes a release on disk and is independent of where public traffic goes.
+
+Assigned clients can view and refresh their own site results. Only operators can edit expectations or view the cloud inventory. Archiving preserves expectations. Removing a domain clears its check. Deleting a site from the panel clears all its checks.

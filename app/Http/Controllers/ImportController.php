@@ -8,6 +8,7 @@ use App\Models\SiteArchive;
 use App\Services\TransferQueue;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\Process\Process;
 use ZipArchive;
 
@@ -170,6 +171,15 @@ class ImportController
                 $rows = array_filter($rows, fn ($row) => $row['decision']['action'] === 'migrate');
                 if (! $rows) {
                     return;
+                }
+            }
+            // Imports must not attach a manually linked public name to a second site.
+            $linked = DB::table('site_domains')->pluck('site', 'hostname');
+            foreach ($rows as $row) {
+                foreach ($row['aliases'] as $name) {
+                    if (isset($linked[$name]) && $linked[$name] !== $row['domain']) {
+                        throw ValidationException::withMessages(['destination' => "$name already belongs to another site."]);
+                    }
                 }
             }
             foreach (array_chunk($rows, 100) as $rows) {

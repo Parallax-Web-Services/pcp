@@ -39,7 +39,9 @@ $app = require __DIR__.'/../bootstrap/app.php';
 $kernel = $app->make(Kernel::class);
 $kernel->bootstrap();
 (require __DIR__.'/../database/migrations/2026_12_03_000001_hosting_dashboard.php')->up();
+(require __DIR__.'/../database/migrations/2026_12_16_000003_create_client_accounts.php')->up();
 (require __DIR__.'/../database/migrations/2026_12_30_000007_site_archives.php')->up();
+(require __DIR__.'/../database/migrations/2026_12_30_000011_site_domains.php')->up();
 $prior = ImportBatch::create(['fingerprint' => str_repeat('a', 64), 'document' => ['source' => 'Forge', 'sites' => []]]);
 DB::table('panel_site')->insert(['domain' => 'old.example.org', 'aliases' => '["www.old.example.org"]', 'requested_php' => '8.3',
     'latest_import_id' => $prior->id, 'updated_at' => now()]);

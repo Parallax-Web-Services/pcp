@@ -9,6 +9,7 @@ use App\Http\Controllers\NodeController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\SiteArchiveController;
 use App\Http\Controllers\SiteController;
+use App\Http\Controllers\SiteDomainController;
 use App\Http\Controllers\StartupKitController;
 use App\Http\Controllers\TransferController;
 use Illuminate\Support\Facades\Route;
@@ -35,6 +36,7 @@ Route::middleware(['auth', \App\Http\Middleware\PanelAccount::class])->group(fun
         Route::get('/sites/{domain}', [SiteController::class, 'show'])->name('sites.show');
         Route::get('/sites/{domain}/dns', [SiteController::class, 'dns'])->middleware('throttle:180,1,site-dns')->name('sites.dns');
         Route::post('/sites/{domain}/dns', [SiteController::class, 'dns'])->middleware('throttle:20,1,site-dns-refresh');
+        Route::post('/sites/{domain}/domains', [SiteDomainController::class, 'update'])->middleware('operator')->name('sites.domains');
         Route::post('/sites/{domain}/destination', [SiteController::class, 'destination'])->middleware('operator')->name('sites.destination');
         Route::post('/sites/{domain}/action', [SiteController::class, 'action'])->name('sites.action');
         Route::post('/sites/{domain}/native', [SiteController::class, 'activateNative'])->name('sites.native.activate');

@@ -16,7 +16,7 @@
       <tbody>
       @foreach($archives as $archive)
         <tr>
-          <td><a class="domain" href="{{ route('sites.show', $archive->domain) }}">{{ $archive->domain }}</a></td>
+          <td><a class="domain" href="{{ route('sites.show', $archive->domain) }}">{{ $groups[$archive->domain]['primary'] }}</a></td>
           <td data-label="Archived (UTC)">{{ $archive->archived_at->utc()->format('M j, Y H:i') }}</td>
           <td data-label="Operator">{{ $archive->operator?->username ?? '—' }}</td>
           <td>

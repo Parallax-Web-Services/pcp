@@ -8,6 +8,7 @@ use App\Models\SiteArchive;
 use App\Services\Hosting;
 use App\Services\NativeHosting;
 use App\Services\PanelBrand;
+use App\Services\SiteDomains;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,20 +16,21 @@ use Illuminate\Validation\ValidationException;
 
 class SiteArchiveController
 {
-    public function __construct(private Hosting $host, private NativeHosting $native) {}
+    public function __construct(private Hosting $host, private NativeHosting $native, private SiteDomains $names) {}
 
     public function index(Request $request)
     {
         $query = trim($request->string('q')->toString());
         $archives = SiteArchive::with(['site', 'operator'])->latest('archived_at')->orderBy('domain')->get();
         $total = $archives->count();
+        $groups = $this->names->groups($archives->pluck('domain'));
         if ($query !== '') {
             $archives = $archives->filter(fn ($item) => str_contains(
-                strtolower(implode(' ', [$item->domain, ...($item->site?->aliases ?? [])])), strtolower($query)
+                strtolower(implode(' ', $groups[$item->domain]['domains'])), strtolower($query)
             ));
         }
 
-        return view('archives', compact('archives', 'total', 'query'));
+        return view('archives', compact('archives', 'total', 'query', 'groups'));
     }
 
     private function known(Request $request, string $domain): bool
@@ -82,7 +84,8 @@ class SiteArchiveController
                 $client->hosting = array_values(array_diff($client->hosting, [$domain]));
                 $client->save();
             }
-            DB::table('site_destinations')->where('domain', $domain)->delete();
+            DB::table('site_destinations')->whereIn('domain', $this->names->group($domain)['domains'])->delete();
+            DB::table('site_domains')->where('site', $domain)->delete();
             Site::whereKey($domain)->delete();
             $item->delete();
         });

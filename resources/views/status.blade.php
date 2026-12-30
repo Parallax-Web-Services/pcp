@@ -1,5 +1,5 @@
 @if($state['active'] ?? false)
-  <span class="pill live">Deployed</span>
+  <span class="pill prepared" title="A release is installed locally. Check Destination for public traffic.">Deployed</span>
 @elseif($state)
   <span class="pill prepared">Prepared</span>
 @else

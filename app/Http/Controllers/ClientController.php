@@ -9,6 +9,7 @@ use App\Models\SiteArchive;
 use App\Services\Hosting;
 use App\Services\InfinityWorkspace;
 use App\Services\NativeHosting;
+use App\Services\SiteDomains;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -20,11 +21,19 @@ use Illuminate\Validation\ValidationException;
 
 class ClientController
 {
-    public function index()
+    public function __construct(private SiteDomains $domains) {}
+
+    public function index(InfinityWorkspace $workspace)
     {
-        return view('clients.index', [
-            'clients' => Client::with('user')->orderBy('name')->get(),
-        ]);
+        $clients = Client::with('user')->orderBy('name')->get();
+        $sites = $clients->flatMap(fn (Client $client) => $client->hosting)->unique()->values();
+        $groups = $this->domains->groups($sites);
+        $paused = SiteArchive::whereIn('domain', $sites)->pluck('domain');
+
+        $builders = $clients->contains(fn (Client $client) => ! empty($client->builders))
+            ? $workspace->sites()->keyBy('grant') : collect();
+
+        return view('clients.index', compact('clients', 'groups', 'paused', 'builders'));
     }
 
     private function choices(Request $request, ?Client $client = null): array
@@ -49,17 +58,27 @@ class ClientController
 
     public function create(Request $request)
     {
-        return view('clients.form', ['client' => null, ...$this->choices($request)]);
+        return $this->form($request);
     }
 
     public function edit(Request $request, Client $client)
     {
         $value = $request->session()->pull('temporary.'.$client->getKey());
 
-        return view('clients.form', [
-            'client' => $client, 'temporary' => $value ? Crypt::decryptString($value) : null,
-            ...$this->choices($request, $client),
+        return $this->form($request, $client, $value ? Crypt::decryptString($value) : null);
+    }
+
+    private function form(Request $request, ?Client $client = null, ?string $temporary = null)
+    {
+        $options = $this->choices($request, $client);
+        $groups = $this->domains->groups($options['hosting']);
+        // Show assigned sites first, retaining the hosting key when a public name changes.
+        $assigned = array_fill_keys($client?->hosting ?? [], true);
+        $options['hosting'] = $options['hosting']->sortBy(fn ($domain) => [
+            ! isset($assigned[$domain]), $groups[$domain]['primary'],
         ]);
+
+        return view('clients.form', compact('client', 'temporary', 'groups') + $options);
     }
 
     private function assignments(Request $request, Client $client): void

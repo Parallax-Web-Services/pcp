@@ -16,6 +16,16 @@
       <textarea id="aliases" name="aliases" maxlength="8192" rows="3" placeholder="www.example.org"
           autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="alias-hint" @error('aliases') aria-invalid="true" @enderror>{{ old('aliases', implode("\n", array_diff($draft['domains'] ?? [], [$draft['primary'] ?? null]))) }}</textarea>
       <p id="alias-hint" class="hint">Separate additional names with commas or new lines.</p>
+      @if($clients->isNotEmpty())
+        <label for="client">Client account <span class="muted">(optional)</span></label>
+        <select name="client" id="client">
+          <option value="">No assignment</option>
+          @foreach($clients as $account)
+            <option value="{{ $account->getKey() }}" @selected((string) old('client', $selectedClient) === (string) $account->getKey())>{{ $account->name }} · {{ $account->user->username }}</option>
+          @endforeach
+        </select>
+        <p class="hint">Give this client hosting access to the site and all its domains. Their existing sites stay assigned.</p>
+      @endif
       <div class="add-site-actions">
         <button class="primary" type="submit">Add site</button>
         <a class="button" href="{{ route('sites.index') }}">Cancel</a>

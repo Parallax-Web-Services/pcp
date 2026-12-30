@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class SiteArchive extends Model
@@ -18,6 +19,10 @@ class SiteArchive extends Model
 
     public static function checkDestinations(array $domains): void
     {
+        $linked = DB::table('site_domains')->whereIn('hostname', $domains)->value('hostname');
+        if ($linked) {
+            throw ValidationException::withMessages(['destination' => "$linked already belongs to a site. Review its domains before importing."]);
+        }
         $entry = static::withTrashed()->whereIn('domain', $domains)->first();
         if ($entry) {
             $action = $entry->trashed() ? 'Add the site again' : 'Restore the archived site';

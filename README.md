@@ -12,6 +12,8 @@ A free, open-source hosting control panel built around a Laravel control surface
 
 Start in **Sites**. Select a domain for hosting and public DNS, or use the arrow beside it to open its public HTTPS address in a separate tab. That address follows public DNS and may still lead to the original host during a migration. Private preview listeners stay on loopback. Builder-only projects open their authenticated draft preview.
 
+In **Clients**, assign several sites to one account. Each hosting assignment includes all the domains attached to that site. Builder access is separate. Under **Sites → Domains**, operators can link names, choose **Make primary** to change the site listing and public preview, and check each name independently. The original hosting name stays attached to the site and its releases. These edits leave DNS, certificates and web routing unchanged.
+
 **Destination** compares public A and AAAA records with the expected server and checks HTTPS. On a shared IP, set a homepage title or a redirect in **Sites → Settings** to detect the wrong site. Select the refresh icon to recheck, or open **Overview** for the expected and observed results. [Set up the cloud directory and site checks](docs/DESTINATIONS.md).
 
 Operators can use **Servers** for the node directory and Aperture plans, **Migrations** for Parachute, **Clients** for access and **Email** for HEDWIG. Clients get their own account and assigned sites. Infinity Builder appears when the signed-in account has access. Available hosting tabs depend on the site and account.
@@ -24,7 +26,7 @@ Open **Branding** to [customize the panel](docs/BRANDING.md). **Branding → Sta
 
 Operators can open a domain in **Sites** and choose **Settings → Archive site**. Find it again under **Sites → Archived** by domain or alias. Archiving pauses client hosting access and hides the site from the main directory. **Restore** brings back the entry and any remaining assignments.
 
-To remove an archived entry permanently, select **Delete…**, type the exact primary domain and choose **Delete from PCP**. This deletes its directory settings and client hosting assignments. PCP remembers the domain to keep host discovery from recreating the entry. **Add site** can reconnect the domain later with fresh settings.
+To remove an archived entry permanently, select **Delete…**, type the original hosting name shown in the confirmation and choose **Delete from PCP**. This deletes its directory settings and client hosting assignments. PCP remembers the domain to keep host discovery from recreating the entry. **Add site** can reconnect the domain later with fresh settings.
 
 Both actions leave the running website, jobs, files, databases, backups, DNS, import history and Infinity projects alone. Archiving in Sites is separate from creating a Parachute backup. Apply the database migrations before serving an upgraded panel.
 

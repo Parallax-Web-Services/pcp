@@ -1,9 +1,9 @@
 @extends('layout')
-@section('title', $domain)
+@section('title', $names['primary'])
 @section('body')
 @include('partials.site-header', ['nativeMode' => false])
 @if($tab === 'overview')
-@include('partials.infinity-link', ['sourceDomain' => $domain, 'sourceAliases' => $site?->aliases ?? []])
+@include('partials.infinity-link', ['sourceDomain' => $domain, 'sourceAliases' => $names['domains']])
 <div class="columns">
   <section class="card padded">
     <h2>Hosting</h2>
@@ -19,7 +19,8 @@
         @else Local @endif
       </dd>
       @endif
-      <dt>Domain aliases</dt><dd>{{ implode(', ', $site?->aliases ?? []) ?: '—' }}</dd>
+      @if($domain !== $names['primary'])<dt>Hosting record</dt><dd>{{ $domain }}</dd>@endif
+      <dt>Domain aliases</dt><dd>{{ implode(', ', $names['aliases']) ?: '—' }}</dd>
       <dt>Requested PHP</dt><dd>{{ $site?->requested_php ?: 'Unspecified' }}</dd>
       @if($state)
         @if($state['active'] ?? false)
@@ -87,6 +88,8 @@
 </section>
 @elseif($tab === 'schedules')
   @include('schedules')
+@elseif($tab === 'domains')
+  @include('partials.site-domains')
 @elseif($tab === 'settings')
   @include('partials.site-destination')
   @include('partials.archive-site')

@@ -16,19 +16,23 @@
     const labels = {
         site_match: 'Site matches', wrong_site: 'Site mismatch',
         match: 'IP matches', shared: 'Shared IP', redirect: 'Redirect OK', redirect_seen: 'Redirect',
-        peer: 'Other node', elsewhere: 'Other IP', mixed: 'Mixed IPs',
+        peer: 'Other node', peer_match: 'Other node', peer_redirect: 'Peer redirect',
+        elsewhere: 'Other IP', mixed: 'Mixed IPs',
         redirect_mismatch: 'Wrong redirect', https_error: 'HTTPS issue', unverified: 'Unverified',
         unavailable: 'Directory offline', unconfigured: 'No target', partial: 'Partial DNS',
         missing: 'Not found', empty: 'No address', servfail: 'DNS error', unknown: 'Check failed', private: 'Private name',
     };
     const explanations = {
-        site_match: 'The public addresses and HTTPS homepage title match the expected site.',
+        site_match: 'The public addresses match this node and the HTTPS homepage title matches the expected site.',
         wrong_site: 'The address matches. The expected homepage title is missing or different. Check for a default site, a redirect or a changed title.',
-        match: 'Every public address matches the expected node and answered over HTTPS.',
+        match: 'Every public address matches this node and answered over HTTPS.',
         shared: 'The expected address answered over HTTPS. Several nodes share this IP.',
-        redirect: 'Every address matches and the first HTTPS redirect is correct.',
+        redirect: 'The first HTTPS redirect matches at this node’s public address. The final destination has not been checked.',
         redirect_seen: 'The IP matches. This site redirects and has no expected redirect to compare.',
         peer: 'DNS points to another registered node. Check the intended host before changing DNS.',
+        peer_match: 'The site passed its HTTPS check at another registered node’s address.',
+        peer_redirect: 'Another registered node returned the expected first HTTPS redirect. The final destination has not been checked.',
+        unverified: 'The check could not confirm which node serves this site.',
         elsewhere: 'DNS points outside the registered addresses. Check for a proxy, CDN or previous host.',
         mixed: 'The answers span different destinations. Check both IPv4 and IPv6 records.',
         redirect_mismatch: 'The address matches, but the first HTTPS response differs from the expected redirect.',
@@ -75,7 +79,7 @@
         const badge = box.querySelector('[data-dns-state]');
         const ips = data.addresses || [];
         const dest = data.destination || {};
-        const status = dest.status || data.state;
+        const status = dest.displayStatus || data.state;
         const detail = box.querySelector('[data-dns-records]');
         badge.dataset.dnsState = status;
         badge.textContent = labels[status] || labels.unknown;

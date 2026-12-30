@@ -35,33 +35,50 @@
       <p class="hint">Clients choose a password at first sign-in. Only operators can add sites, manage accounts or run imports.</p>
     </section>
     <section class="card client-permissions" aria-label="Site access">
-      <div class="toolbar"><h2>Site access</h2></div>
-      @foreach([
-        ['builders', 'Infinity Builder', 'Edit drafts, manage photos, restore versions and publish selected sites.', $builders],
-        ['hosting', 'Hosting', 'Manage hosting, activate installed releases and maintain scheduled jobs for selected domains.', $hosting],
-      ] as [$field, $title, $description, $choices])
-        <fieldset class="client-section">
-          <legend>{{ $title }}</legend>
-          <p class="hint">{{ $description }}</p>
-          <div class="client-options">
-          @forelse($choices as $key => $choice)
-            @php($value = $field === 'builders' ? $key : $choice)
-            <label class="client-choice">
-              <input type="checkbox" name="{{ $field }}[]" value="{{ $value }}" @checked(in_array($value, (array) old($field, $errors->any() ? [] : ($client?->{$field} ?? [])), true))>
-              <span>
-                @if($field === 'builders')
-                  {{ $choice['name'] }} <small>{{ $choice['primary'] ?? $choice['slug'] }}</small>
-                @else
-                  {{ $choice }} @if($paused->containsStrict($choice))<small>Archived · access paused</small>@endif
-                @endif
-              </span>
-            </label>
+      <div class="toolbar">
+        <h2>Site access</h2>
+        @if($client)
+          <a class="button" href="{{ route('sites.create', ['client' => $client->getKey()]) }}"><span aria-hidden="true">+</span> Add site</a>
+        @endif
+      </div>
+      <fieldset class="client-section">
+        <legend>Hosting</legend>
+        <p class="hint">Select sites to grant access to all their domains. Clients can activate releases and manage scheduled jobs for each selected site.</p>
+        <div class="client-options client-hosting-options">
+          @forelse($hosting as $site)
+            @php($group = $groups[$site])
+            <div class="client-choice client-site-choice">
+              <label>
+                <input type="checkbox" name="hosting[]" value="{{ $site }}" @checked(in_array($site, (array) old('hosting', $errors->any() ? [] : ($client?->hosting ?? [])), true))>
+                <span>
+                  {{ $group['primary'] }}
+                  @if($group['aliases'])<small>Also {{ implode(', ', $group['aliases']) }}</small>@endif
+                  @if($paused->containsStrict($site))<small>Archived · access paused</small>@endif
+                </span>
+              </label>
+              @unless($paused->containsStrict($site))
+                <a href="{{ route('sites.show', [$site, 'tab' => 'domains']) }}" aria-label="Manage domains for {{ $group['primary'] }}">Manage domains</a>
+              @endunless
+            </div>
           @empty
             <p class="muted">No sites available.</p>
           @endforelse
-          </div>
-        </fieldset>
-      @endforeach
+        </div>
+      </fieldset>
+      <fieldset class="client-section">
+        <legend>Infinity Builder</legend>
+        <p class="hint">Give separate access to edit drafts, manage photos, restore versions and publish selected projects.</p>
+        <div class="client-options">
+          @forelse($builders as $key => $choice)
+            <label class="client-choice">
+              <input type="checkbox" name="builders[]" value="{{ $key }}" @checked(in_array($key, (array) old('builders', $errors->any() ? [] : ($client?->builders ?? [])), true))>
+              <span>{{ $choice['name'] }} <small>{{ implode(', ', $choice['domains']) ?: $choice['slug'] }}</small></span>
+            </label>
+          @empty
+            <p class="muted">No projects available.</p>
+          @endforelse
+        </div>
+      </fieldset>
       <div class="client-actions">
         <button class="primary">{{ $client ? 'Save changes' : 'Create client' }}</button>
         <a class="button" href="{{ route('clients.index') }}">Cancel</a>

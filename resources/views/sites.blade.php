@@ -23,21 +23,25 @@
   </div>
   @if($rows || $drafts->isNotEmpty())
     <div class="scroll"><table>
-      <thead><tr><th scope="col">Domain</th><th scope="col">Destination</th><th scope="col">Source</th><th scope="col">Runtime</th><th scope="col">Hosting</th>@unless($nativeMode)<th scope="col">Release</th>@endunless</tr></thead>
+      <thead><tr><th scope="col">Domain</th><th scope="col">Destination</th><th scope="col">Source</th><th scope="col">Runtime</th><th scope="col">Local status</th>@unless($nativeMode)<th scope="col">Release</th>@endunless</tr></thead>
       <tbody>
       @foreach($rows as $row)
         <tr>
-          <td><div class="site-domain"><a class="domain" href="{{ route('sites.show', $row['domain']) }}">{{ $row['domain'] }}</a>
-            <x-public-site :domain="$row['domain']" compact/>
+          <td><div class="site-domain"><a class="domain" href="{{ route('sites.show', $row['names']['primary']) }}">{{ $row['names']['primary'] }}</a>
+            <x-public-site :domain="$row['names']['primary']" compact/>
           </div>
+          @if($row['names']['aliases'])
+            <a class="more-domains" href="{{ route('sites.show', [$row['names']['primary'], 'tab' => 'domains']) }}"
+               title="{{ implode(', ', $row['names']['aliases']) }}">{{ count($row['names']['domains']) }} domains</a>
+          @endif
           @if($row['builder'])
             <a class="builder-edit" href="{{ route('infinity.studio', $row['builder']['slug']) }}">Edit in Infinity</a>
           @endif
           </td>
-          <td data-label="Destination"><x-site-dns :domain="$row['domain']" compact/></td>
+          <td data-label="Destination"><x-site-dns :domain="$row['names']['primary']" :site="$row['domain']" compact/></td>
           <td data-label="Source">{{ $row['source'] }}</td>
           <td data-label="Runtime">{{ $row['state'] ? 'PHP '.$row['state']['php'] : ($row['php'] ? $row['php'].' requested' : 'Unspecified') }}</td>
-          <td data-label="Hosting status">
+          <td data-label="Local status">
             @if($nativeMode)
               {{ $hostError ? 'Host service unavailable' : ($row['configured'] ? 'Route configured' : 'Awaiting route configuration') }}
             @else
@@ -47,7 +51,7 @@
           @unless($nativeMode)
             <td data-label="Current release" class="mono">
               @if($row['state']['active'] ?? false)
-                <a href="{{ route('sites.show', [$row['domain'], 'tab'=>'deployments']) }}">{{ substr($row['state']['active'], 0, 12) }}</a>
+                <a href="{{ route('sites.show', [$row['names']['primary'], 'tab'=>'deployments']) }}">{{ substr($row['state']['active'], 0, 12) }}</a>
               @else — @endif
             </td>
           @endunless
@@ -56,13 +60,14 @@
       @foreach($drafts as $draft)
         <tr>
           <td><a class="domain" href="{{ route('infinity.index') }}#site-{{ $draft['slug'] }}">{{ $draft['primary'] ?? $draft['name'] }}</a>
+            @if(count($draft['domains']) > 1)<small class="muted draft-names">{{ implode(', ', array_diff($draft['domains'], [$draft['primary']])) }}</small>@endif
             <a class="external-site" href="{{ route('infinity.preview', $draft['slug']) }}" target="_blank" rel="noopener noreferrer" aria-label="Preview draft of {{ $draft['name'] }} in a new tab"><x-icon name="external"/></a>
             <a class="builder-edit" href="{{ route('infinity.studio', $draft['slug']) }}">Edit in Infinity</a>
           </td>
           <td data-label="Destination">—</td>
           <td data-label="Source">Infinity Builder · {{ app(\Parallax\Infinity\Edition::class)->name() }}</td>
           <td data-label="Runtime">—</td>
-          <td data-label="Hosting status"><span class="pill">Builder only</span></td>
+          <td data-label="Local status"><span class="pill">Builder only</span></td>
           @unless($nativeMode)<td data-label="Current release">—</td>@endunless
         </tr>
       @endforeach

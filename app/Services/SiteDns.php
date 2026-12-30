@@ -19,6 +19,39 @@ class SiteDns
 
     public function check(string $domain, bool $refresh): array
     {
+        $result = $this->lookup($domain, $refresh);
+        if (isset($result['destination']['status'])) {
+            // Classify cached and fresh answers before client responses lose the directory names.
+            $result['destination']['displayStatus'] = self::displayStatus($result['destination'], $this->directory->local());
+        }
+
+        return $result;
+    }
+
+    public static function displayStatus(array $destination, ?string $local): string
+    {
+        $status = $destination['status'];
+        if (! in_array($status, ['match', 'site_match', 'redirect'], true)) {
+            return $status;
+        }
+
+        $node = $destination['node'] ?? null;
+        if (! $local || ! $node || empty($destination['matches'][$node])) {
+            return 'unverified';
+        }
+        // A shared address alone cannot establish that a site moved to a peer.
+        if (count($destination['matches']) > 1 && ($node !== $local || $status === 'match')) {
+            return 'shared';
+        }
+        if ($node === $local) {
+            return $status;
+        }
+
+        return $status === 'redirect' ? 'peer_redirect' : 'peer_match';
+    }
+
+    private function lookup(string $domain, bool $refresh): array
+    {
         if (! self::publicName($domain)) {
             return ['state' => 'private'];
         }

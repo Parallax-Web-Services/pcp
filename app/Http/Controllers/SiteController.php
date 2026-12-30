@@ -10,6 +10,7 @@ use App\Services\NativeHosting;
 use App\Services\NodeDirectory;
 use App\Services\PanelBrand;
 use App\Services\SiteDns;
+use App\Services\SiteDomains;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,7 @@ use Illuminate\Validation\ValidationException;
 
 class SiteController
 {
-    public function __construct(private Hosting $host, private NativeHosting $native, private NodeDirectory $directory) {}
+    public function __construct(private Hosting $host, private NativeHosting $native, private NodeDirectory $directory, private SiteDomains $names) {}
 
     private function known(Request $request, string $domain): string
     {
@@ -34,7 +35,10 @@ class SiteController
 
     public function dns(Request $request, string $domain, SiteDns $dns)
     {
-        $result = $dns->check($this->known($request, $domain), $request->isMethod('post'));
+        $domain = $this->known($request, $domain);
+        $hostname = $request->query('hostname', $domain);
+        abort_unless($hostname === $domain || in_array($hostname, $this->names->group($domain)['domains'], true), 404);
+        $result = $dns->check($hostname, $request->isMethod('post'));
         if (! $request->user()->is_staff) {
             unset($result['destination']['node'], $result['destination']['matches']);
         }
@@ -45,7 +49,8 @@ class SiteController
     public function destination(Request $request, string $domain)
     {
         $domain = $this->known($request, $domain);
-        abort_unless(SiteDns::publicName($domain), 404);
+        $hostname = $request->input('hostname', $domain);
+        abort_unless(is_string($hostname) && SiteDns::publicName($hostname), 404);
         $fields = $request->validate([
             'node' => ['nullable', 'string', 'max:253'],
             'redirect' => ['nullable', 'string', 'max:512', 'url:https', 'prohibits:title'],
@@ -64,11 +69,19 @@ class SiteController
         if ($node !== null && ! isset($this->directory->nodes()[$node])) {
             throw ValidationException::withMessages(['node' => 'Choose a registered cloud hostname.']);
         }
-        DB::table('site_destinations')->updateOrInsert(['domain' => $domain], [
-            'node' => $node, 'redirect' => $redirect, 'title' => $fields['title'] ?? null,
-        ]);
+        $primary = DB::transaction(function () use ($domain, $hostname, $node, $redirect, $fields) {
+            $group = $this->names->group($domain);
+            abort_unless(in_array($hostname, $group['domains'], true), 404);
+            abort_if(SiteArchive::withTrashed()->where('domain', $domain)->exists(), 404);
+            DB::table('site_destinations')->updateOrInsert(['domain' => $hostname], [
+                'node' => $node, 'redirect' => $redirect, 'title' => $fields['title'] ?? null,
+            ]);
 
-        return to_route('sites.show', $domain)->with('status', 'Saved the expected destination. Hosting and DNS are unchanged.');
+            return $group['primary'];
+        });
+
+        return to_route('sites.show', $hostname === $primary ? $primary : [$primary, 'tab' => 'domains'])
+            ->with('status', "Saved the expected destination for $hostname. Hosting and DNS are unchanged.");
     }
 
     public function script()
@@ -96,28 +109,30 @@ class SiteController
         $hidden = SiteArchive::withTrashed()->pluck('deleted_at', 'domain');
         $archiveCount = $user->is_staff ? $hidden->filter(fn ($deleted) => $deleted === null)->count() : 0;
         $domains = collect($hostDomains)->merge($catalogue->keys())->unique()->diff($hidden->keys())->sort();
+        $groups = $this->names->groups($domains->merge($hidden->keys()));
+        $domains = $domains->sortBy(fn ($domain) => $groups[$domain]['primary']);
         $query = trim($request->string('q')->toString());
         $rows = [];
         $linked = [];
         // A linked Infinity project stays in the builder. Don't rediscover it as a draft here.
         foreach ($hidden as $domain => $deleted) {
-            if ($builder = $workspace->match($domain, $catalogue->get($domain)?->aliases ?? [])) {
+            if ($builder = $workspace->match($domain, $groups[$domain]['domains'])) {
                 $linked[] = $builder['slug'];
             }
         }
         $matches = fn (array $terms) => str_contains(strtolower(implode(' ', $terms)), strtolower($query));
         foreach ($domains as $domain) {
             $site = $catalogue->get($domain);
-            $builder = $workspace->match($domain, $site?->aliases ?? []);
+            $builder = $workspace->match($domain, $groups[$domain]['domains']);
             if ($builder) {
                 $linked[] = $builder['slug'];
             }
-            if (! $matches([$domain, ...($site?->aliases ?? []), $builder['name'] ?? '', ...($builder['domains'] ?? [])])) {
+            if (! $matches([...$groups[$domain]['domains'], $builder['name'] ?? '', ...($builder['domains'] ?? [])])) {
                 continue;
             }
             $state = $nativeMode ? null : $this->host->receipt($domain);
             $rows[] = [
-                'domain' => $domain, 'state' => $state, 'builder' => $builder,
+                'domain' => $domain, 'names' => $groups[$domain], 'state' => $state, 'builder' => $builder,
                 'source' => $user->is_staff
                     ? ($site?->batch?->document['source'] ?? ($site ? 'Added in '.app(PanelBrand::class)->shortName : ($state['migration']['platform'] ?? 'Local')))
                     : 'Managed hosting',
@@ -150,7 +165,7 @@ class SiteController
     public function show(Request $request, string $domain)
     {
         if ($archive = $request->attributes->get('siteArchive')) {
-            return view('site-archived', ['archive' => $archive, 'domain' => $archive->domain]);
+            return view('site-archived', ['archive' => $archive, 'domain' => $archive->domain, 'names' => $this->names->group($archive->domain)]);
         }
         if ($this->native->enabled()) {
             return $this->showNative($request, $domain);
@@ -168,6 +183,11 @@ class SiteController
 
     private function navigation(Request $request, array $tabs, bool $canArchive = true): array
     {
+        $domain = $this->host->domain($request->route('domain'));
+        $names = $this->names->group($domain);
+        if ($canArchive) {
+            $tabs = ['overview' => 'Overview', 'domains' => 'Domains'] + $tabs;
+        }
         if ($canArchive && $request->user()->is_staff) {
             $tabs['settings'] = 'Settings';
         }
@@ -176,14 +196,16 @@ class SiteController
 
         $settings = [];
         if ($tab === 'settings') {
-            $domain = $this->host->domain($request->route('domain'));
+            $selected = $request->query('hostname', $names['primary']);
+            abort_unless(in_array($selected, $names['domains'], true), 404);
             $settings = [
+                'selected' => $selected,
                 'nodes' => $this->directory->nodes(), 'local' => $this->directory->local(),
-                'target' => $this->directory->target($domain),
+                'target' => $this->directory->target($selected),
             ];
         }
 
-        return compact('tabs', 'tab') + $settings;
+        return compact('tabs', 'tab', 'names') + $settings;
     }
 
     public function action(Request $request, string $domain)

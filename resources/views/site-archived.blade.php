@@ -1,15 +1,16 @@
 @extends('layout')
-@section('title', $domain.' · Archived')
+@section('title', $names['primary'].' · Archived')
 @section('body')
 <a class="back" href="{{ route('sites.archived') }}">← Archived sites</a>
-<div class="heading"><h1 class="site-name">{{ $domain }}</h1><span class="pill">Archived</span></div>
+<div class="heading"><h1 class="site-name">{{ $names['primary'] }}</h1><span class="pill">Archived</span></div>
 <div class="columns">
   <section class="card padded">
     <h2>Restore site</h2>
     <dl class="facts">
       <dt>Archived (UTC)</dt><dd>{{ $archive->archived_at->utc()->format('M j, Y H:i') }}</dd>
       <dt>Operator</dt><dd>{{ $archive->operator?->username ?? '—' }}</dd>
-      <dt>Aliases</dt><dd>{{ implode(', ', $archive->site?->aliases ?? []) ?: '—' }}</dd>
+      @if($names['primary'] !== $domain)<dt>Hosting record</dt><dd>{{ $domain }}</dd>@endif
+      <dt>Aliases</dt><dd>{{ implode(', ', $names['aliases']) ?: '—' }}</dd>
     </dl>
     <p class="muted">Return this site to the directory and resume hosting access for assigned clients.</p>
     <form method="post" action="{{ route('sites.restore', [$domain, $archive->id]) }}">
