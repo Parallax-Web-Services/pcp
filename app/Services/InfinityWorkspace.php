@@ -58,7 +58,7 @@ class InfinityWorkspace
             'version' => $group->first()->version, 'published' => $group->first()->published_version,
             'primary' => $group->firstWhere('canonical', 1)?->host,
             'domains' => $group->pluck('host')->filter()->values()->all(),
-        ]);
+        ])->map(fn ($site) => $site + ['indexDomains' => SiteDomains::indexDomains($site['domains'], $site['primary'])]);
 
         return $this->sites = $user->is_staff ? $sites : $sites->whereInStrict('grant', $user->client->builders);
     }

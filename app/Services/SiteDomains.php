@@ -9,6 +9,14 @@ use Illuminate\Validation\ValidationException;
 
 class SiteDomains
 {
+    /** Keep the chosen primary and count its www and bare forms only once in lists. */
+    public static function indexDomains(array $domains, ?string $primary): array
+    {
+        return array_values(array_filter($domains, static fn (string $name) =>
+            $name === $primary || (! str_starts_with(strtolower($name), 'www.') && 'www.'.$name !== $primary)
+        ));
+    }
+
     /** Site keys are stable across public name changes, including for host-only sites. */
     public function groups(iterable $sites): array
     {
@@ -22,7 +30,10 @@ class SiteDomains
             $domains = array_values(array_unique([
                 $primary, $key, ...($catalog->get($key)?->aliases ?? []), ...$rows->pluck('hostname')->all(),
             ]));
-            $result[$key] = ['primary' => $primary, 'aliases' => array_slice($domains, 1), 'domains' => $domains];
+            $result[$key] = [
+                'primary' => $primary, 'aliases' => array_slice($domains, 1), 'domains' => $domains,
+                'indexDomains' => self::indexDomains($domains, $primary),
+            ];
         }
 
         return $result;

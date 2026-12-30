@@ -25,7 +25,7 @@ class ClientDomainTests(unittest.TestCase):
         create = "/sites/create?client=" + client_id
         self.assertIn(create.encode(), op.request(profile)[2])
         self.assertIn(f'<option value="{client_id}" selected'.encode(), op.request(create)[2])
-        op.post("/sites", domain="bravo.example", client=client_id)
+        op.post("/sites", domain="bravo.example", aliases="www.bravo.example shop.bravo.example", client=client_id)
         for operation in ["add", "primary"]:
             self.assertEqual(op.post("/sites/alpha.example/domains", operation=operation,
                                      hostname="new.example")[0], 200)
@@ -34,7 +34,10 @@ class ClientDomainTests(unittest.TestCase):
         directory = op.request("/clients")[2]
         self.assertIn("2 sites · 4 domains".encode(), directory)
         self.assertIn(b'/sites/alpha.example?tab=domains">new.example</a>', directory)
-        self.assertIn(b"alpha.example, www.alpha.example", directory)
+        self.assertIn(b"<small>alpha.example</small>", directory)
+        self.assertIn(b"shop.bravo.example", directory)
+        self.assertNotIn(b"www.alpha.example", directory)
+        self.assertNotIn(b"www.bravo.example", directory)
         edit = op.request(profile)[2]
         self.assertIn(b'Manage domains for new.example', edit)
         self.assertIn(b'Also alpha.example, www.alpha.example', edit)
@@ -59,6 +62,19 @@ class ClientDomainTests(unittest.TestCase):
         self.assertEqual(alice.request("/sites/alpha.example")[0], 404)
         self.assertEqual(alice.request("/sites/bravo.example")[0], 200)
 
+    def test_directory_counts_each_apex_once_and_edit_keeps_its_www_alias(self):
+        op = self.sign_in()
+        op.post("/sites", domain="church.org", aliases="www.church.org church.com www.church.com")
+        _, profile, _ = self.enroll_client(op, "church", ["church.org"])
+        directory = op.request("/clients")[2]
+        self.assertIn("1 site · 2 domains".encode(), directory)
+        self.assertIn(b">church.org</a>", directory)
+        self.assertIn(b"church.com", directory)
+        self.assertNotIn(b"www.church.", directory)
+        edit = op.request(profile)[2]
+        self.assertIn(b"www.church.org", edit)
+        self.assertIn(b"www.church.com", edit)
+
     def test_builder_only_account_lists_its_domains_without_hosting(self):
         root = panel.ROOT.parent / "fellowship"
         if not (root / "public/build/manifest.json").is_file():
@@ -77,11 +93,14 @@ class ClientDomainTests(unittest.TestCase):
         slug = json.loads(op.post("/infinity/studio", name="Church", team="nexus:42")[2])["slug"]
         with sqlite3.connect(database) as db:
             db.executemany("INSERT INTO infinity_domains(host,site_id,canonical) VALUES (?,1,?)",
-                           [("church.org", 1), ("church.com", 0)])
+                           [("church.org", 1), ("church.com", 0), ("www.church.org", 0)])
         op.post("/sites", domain="church.com")
         client, profile, _ = self.enroll_client(op, "publisher", builders=["nexus:42/fellowship/1/" + slug])
         listing = op.request("/clients")[2]
         self.assertIn(b"No hosting", listing)
         self.assertIn(b"church.org, church.com", listing)
-        self.assertIn(b"church.org, church.com", op.request(profile)[2])
+        self.assertNotIn(b"www.church.org", listing)
+        edit = op.request(profile)[2]
+        self.assertIn(b"church.org, church.com", edit)
+        self.assertIn(b"www.church.org", edit)
         self.assertEqual(client.request("/sites/church.com")[0], 404)

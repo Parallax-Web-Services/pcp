@@ -1,7 +1,7 @@
 <section class="card directory domain-list" aria-label="Site domains">
   <div class="toolbar">
-    <h2>Domains <small>{{ count($names['domains']) }}</small></h2>
-    <span class="hint">Each name has its own public destination check.</span>
+    <h2>Domains <small>{{ count($names['indexDomains']) }}</small></h2>
+    <span class="hint">Each domain and alias has its own destination check.</span>
   </div>
   <table>
     <thead><tr><th>Domain</th><th>Destination</th>@if(auth()->user()->is_staff)<th>Manage</th>@endif</tr></thead>
@@ -12,6 +12,7 @@
           <td>
             <div class="site-domain"><strong>{{ $hostname }}</strong><x-public-site :domain="$hostname" compact/></div>
             @if($primary)<span class="pill prepared">Primary</span>@endif
+            @if(! $primary && ! in_array($hostname, $names['indexDomains'], true))<small class="muted">Alias</small>@endif
             @if($hostname === $domain && count($names['domains']) > 1)<small class="muted">Hosting record</small>@endif
           </td>
           <td data-label="Destination"><x-site-dns :domain="$hostname" :site="$domain" compact/></td>

@@ -17,6 +17,29 @@ class SiteDomainTests(unittest.TestCase):
     sign_in = panel.DashboardTest.sign_in
     enroll_client = panel.DashboardTest.enroll_client
 
+    def test_www_aliases_stay_in_the_drilldown_and_out_of_the_index(self):
+        op = self.sign_in()
+        op.post("/sites", domain="church.com", aliases="www.church.com")
+        site = "/sites/church.com"
+        self.assertNotIn(b'more-domains', op.request("/")[2])
+        for name in ["church.org", "www.church.org"]:
+            op.post(site + "/domains", operation="add", hostname=name)
+        op.post(site + "/domains", operation="primary", hostname="church.org")
+        client, _, _ = self.enroll_client(op, "owner", ["church.com"])
+        for viewer in [op, client]:
+            listing = viewer.request("/")[2]
+            self.assertIn(b'title="church.org, church.com">2 domains</a>', listing)
+            self.assertNotIn(b"www.church.", listing)
+            self.assertIn(b">church.org</a>", viewer.request("/?q=www.church.com")[2])
+            details = viewer.request("/sites/church.org?tab=domains")[2]
+            self.assertIn(b"Domains <small>2</small>", details)
+            self.assertIn(b"/dns?hostname=www.church.com", details)
+            self.assertIn(b"/dns?hostname=www.church.org", details)
+        op.post(site + "/domains", operation="primary", hostname="www.church.org")
+        listing = op.request("/")[2]
+        self.assertIn(b">www.church.org</a>", listing)
+        self.assertIn(b">2 domains</a>", listing)
+
     def test_primary_promotion_keeps_host_identity_and_each_destination(self):
         op = self.sign_in()
         receipts = self.work / "receipts"

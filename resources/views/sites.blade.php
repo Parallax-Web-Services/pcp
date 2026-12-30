@@ -30,9 +30,9 @@
           <td><div class="site-domain"><a class="domain" href="{{ route('sites.show', $row['names']['primary']) }}">{{ $row['names']['primary'] }}</a>
             <x-public-site :domain="$row['names']['primary']" compact/>
           </div>
-          @if($row['names']['aliases'])
+          @if(count($row['names']['indexDomains']) > 1)
             <a class="more-domains" href="{{ route('sites.show', [$row['names']['primary'], 'tab' => 'domains']) }}"
-               title="{{ implode(', ', $row['names']['aliases']) }}">{{ count($row['names']['domains']) }} domains</a>
+               title="{{ implode(', ', $row['names']['indexDomains']) }}">{{ count($row['names']['indexDomains']) }} domains</a>
           @endif
           @if($row['builder'])
             <a class="builder-edit" href="{{ route('infinity.studio', $row['builder']['slug']) }}">Edit in Infinity</a>
@@ -60,7 +60,7 @@
       @foreach($drafts as $draft)
         <tr>
           <td><a class="domain" href="{{ route('infinity.index') }}#site-{{ $draft['slug'] }}">{{ $draft['primary'] ?? $draft['name'] }}</a>
-            @if(count($draft['domains']) > 1)<small class="muted draft-names">{{ implode(', ', array_diff($draft['domains'], [$draft['primary']])) }}</small>@endif
+            @if(count($draft['indexDomains']) > 1)<small class="muted draft-names">{{ implode(', ', array_diff($draft['indexDomains'], [$draft['primary']])) }}</small>@endif
             <a class="external-site" href="{{ route('infinity.preview', $draft['slug']) }}" target="_blank" rel="noopener noreferrer" aria-label="Preview draft of {{ $draft['name'] }} in a new tab"><x-icon name="external"/></a>
             <a class="builder-edit" href="{{ route('infinity.studio', $draft['slug']) }}">Edit in Infinity</a>
           </td>

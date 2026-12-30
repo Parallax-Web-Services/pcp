@@ -20,8 +20,8 @@
       </header>
       <dl class="builder-details">
         <div><dt>Primary domain</dt><dd>{{ $site['primary'] ?? 'Unassigned' }}</dd></div>
-        @if(count($site['domains']) > 1)
-          <div><dt>Aliases</dt><dd>{{ implode(', ', array_diff($site['domains'], [$site['primary']])) }}</dd></div>
+        @if(count($site['indexDomains']) > 1)
+          <div><dt>Aliases</dt><dd>{{ implode(', ', array_diff($site['indexDomains'], [$site['primary']])) }}</dd></div>
         @endif
         @if(isset($link['hosting']))
           <div><dt>Hosting</dt><dd><a href="{{ $link['hosting']['url'] }}">{{ $link['hosting']['name'] }}</a></dd></div>
