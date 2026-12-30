@@ -1,0 +1,14 @@
+[Unit]
+Description=PCP native local operator socket
+
+[Socket]
+ListenStream=/run/pcp-native-ops.sock
+SocketUser=root
+SocketGroup=root
+SocketMode=0600
+Accept=yes
+MaxConnections=8
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

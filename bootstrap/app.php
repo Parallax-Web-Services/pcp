@@ -9,6 +9,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 $app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(web: __DIR__.'/../routes/web.php', commands: __DIR__.'/../routes/console.php')
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->trimStrings(except: ['file_text']);
         $middleware->trustHosts(at: fn () => array_filter([
             '^localhost$', '^127\.0\.0\.1$',
             config('pcp.hostname') ? '^'.preg_quote(config('pcp.hostname'), '/').'$' : null,

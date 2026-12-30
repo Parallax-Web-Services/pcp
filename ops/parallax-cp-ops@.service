@@ -1,0 +1,17 @@
+[Unit]
+Description=Parallax CP local host request
+
+[Service]
+ExecStart=/usr/local/sbin/parallax-cp rpc
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+TimeoutStartSec=90
+RuntimeMaxSec=100
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+UMask=0077

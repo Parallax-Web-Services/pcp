@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AddSiteController;
 use App\Http\Controllers\ClientController;
+use App\Http\Controllers\FileController;
 use App\Http\Controllers\HostingPlanController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\SessionController;
@@ -25,6 +26,8 @@ Route::middleware(['auth', \App\Http\Middleware\PanelAccount::class])->group(fun
     });
     Route::middleware(\App\Http\Middleware\AssignedSite::class)->group(function () {
         Route::get('/sites/{domain}', [SiteController::class, 'show'])->name('sites.show');
+        Route::get('/sites/{domain}/files', [FileController::class, 'index'])->name('sites.files');
+        Route::post('/sites/{domain}/files', [FileController::class, 'update'])->name('sites.files.update');
         Route::post('/sites/{domain}/action', [SiteController::class, 'action'])->name('sites.action');
         Route::post('/sites/{domain}/native', [SiteController::class, 'activateNative'])->name('sites.native.activate');
     });

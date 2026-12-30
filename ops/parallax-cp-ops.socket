@@ -1,0 +1,14 @@
+[Unit]
+Description=Parallax CP local hosting operations
+
+[Socket]
+ListenStream=/run/parallax-cp-ops.sock
+SocketUser=root
+SocketGroup=parallax-panel
+SocketMode=0660
+Accept=yes
+MaxConnections=8
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

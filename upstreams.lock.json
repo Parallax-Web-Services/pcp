@@ -24,6 +24,13 @@
       "version": "4.21.0",
       "path": "upstream/cipi-gui",
       "license": "MIT (upstream composer.json and README); standalone license notice not present at pin"
+    },
+    {
+      "name": "aperture",
+      "url": "https://github.com/Parallax-Web-Services/aperture.git",
+      "ref": "aa456aa53e2052989c2aa0660020268047129f87",
+      "path": "upstream/aperture",
+      "license": "No standalone license notice at this revision"
     }
   ]
 }

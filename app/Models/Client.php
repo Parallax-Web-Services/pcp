@@ -14,7 +14,8 @@ class Client extends Model
     public $incrementing = false;
 
     protected $casts = [
-        'hosting' => 'array', 'builders' => 'array', 'temporary_until' => 'datetime', 'session_version' => 'integer',
+        'hosting' => 'array', 'builders' => 'array', 'file_domains' => 'array',
+        'temporary_until' => 'datetime', 'session_version' => 'integer',
     ];
 
     public function user(): BelongsTo

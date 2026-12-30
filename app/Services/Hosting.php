@@ -27,7 +27,7 @@ class Hosting
         return is_file($path) ? json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR) : null;
     }
 
-    public function request(string $action, string $domain, array $arguments): void
+    public function request(string $action, string $domain, array $arguments): array
     {
         $socket = @stream_socket_client('unix://'.config('pcp.socket'), $error, $reason, 5);
         if (! $socket) {
@@ -35,16 +35,27 @@ class Hosting
         }
         try {
             stream_set_timeout($socket, 90);
-            $packet = json_encode(['action' => $action, 'domain' => $domain] + $arguments, JSON_THROW_ON_ERROR)."\n";
-            if (strlen($packet) > 4096 || fwrite($socket, $packet) !== strlen($packet)) {
+            $packet = json_encode(['action' => $action, 'domain' => $domain] + $arguments,
+                JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)."\n";
+            $files = $action === 'files';
+            if (strlen($packet) > ($files ? 6 * 1024 * 1024 : 4096)) {
                 throw new DomainException('The host could not accept these settings.');
             }
-            $reply = json_decode(fgets($socket, 8193) ?: '', true);
+            $offset = 0;
+            while ($offset < strlen($packet)) {
+                $written = @fwrite($socket, substr($packet, $offset, 65536));
+                if (! $written) {
+                    throw new DomainException('The host did not accept the request.');
+                }
+                $offset += $written;
+            }
+            $reply = json_decode(fgets($socket, $files ? 12 * 1024 * 1024 : 8193) ?: '', true);
         } finally {
             fclose($socket);
         }
         if (($reply['ok'] ?? false) !== true) {
             throw new DomainException($reply['error'] ?? 'The host did not confirm this operation. Refresh the site before retrying.');
         }
+        return $reply;
     }
 }

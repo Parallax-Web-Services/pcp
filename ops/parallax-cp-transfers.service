@@ -1,0 +1,9 @@
+[Unit]
+Description=Process queued cPanel transfers
+After=network-online.target mysql.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/parallax-cp/current/host/transfer_worker.py
+TimeoutStartSec=infinity
+PrivateTmp=yes
+UMask=0077

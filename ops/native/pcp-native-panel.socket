@@ -1,0 +1,14 @@
+[Unit]
+Description=PCP dashboard host-operations socket
+
+[Socket]
+ListenStream=/run/pcp-native-panel.sock
+SocketUser=root
+SocketGroup=pcp-panel
+SocketMode=0660
+Accept=yes
+MaxConnections=8
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

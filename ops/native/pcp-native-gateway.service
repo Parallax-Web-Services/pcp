@@ -1,0 +1,27 @@
+[Unit]
+Description=PCP Aperture loopback gateway
+After=network.target
+
+[Service]
+User=pcp-edge
+Group=pcp-edge
+WorkingDirectory=/opt/pcp-native
+Environment=APERTURE_STREAM_BIND=127.0.0.1
+Environment=APERTURE_STREAM_PORT=18080
+Environment=APERTURE_ADMIN_PORT=18081
+Environment=APERTURE_BALANCER_CONFIG=/etc/pcp-native/pool.json
+Environment=APERTURE_VHOST_DIR=/var/lib/pcp-native/vhosts
+ExecStart=/opt/pcp-native/bin/aperture
+Restart=on-failure
+RestartSec=2s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

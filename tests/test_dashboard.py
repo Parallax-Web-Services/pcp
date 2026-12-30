@@ -52,7 +52,7 @@ class Browser:
                 self.token = token[1].decode()
             return reply.status, urllib.parse.urlparse(reply.geturl()).path, body
 
-    def post(self, path, **fields):
+    def post(self, path, /, **fields):
         return self.request(path, fields={"_token": self.token, **fields})
 
 
@@ -295,6 +295,10 @@ class DashboardTest(unittest.TestCase):
         self.assertIn(b"Elm Church", content)
         self.assertNotIn(other.encode(), content)
         self.assertNotIn(b"Private Church", content)
+        self.assertNotIn(b"Assign a domain", client.request("/infinity")[2])
+        self.assertEqual(client.post(own_path + "/domains", domain="elm.example")[0], 403)
+        self.assertEqual(op.post(own_path + "/domains", domain="elm.example")[0], 200)
+        self.assertIn(b"elm.example", client.request(own_path)[2])
         self.assertEqual(client.post(prefix, name="Another", team="nexus:42")[0], 403)
         self.assertEqual(client.request(prefix + "?new=1")[0], 403)
         for suffix in ["", "/preview", "/preview/assets/church.css", "/preview/media/941d0353-407a-468c-9034-ce835da34d2c"]:

@@ -39,6 +39,7 @@
       @foreach([
         ['builders', 'Infinity Builder', 'Edit drafts, manage photos, restore versions and publish selected sites.', $builders],
         ['hosting', 'Hosting', 'Manage hosting, activate installed releases and maintain scheduled jobs for selected domains.', $hosting],
+        ['file_domains', 'File manager', 'Only for trusted developers. Also select Hosting for each domain. Allows reading and publishing website code, including PHP, with the site’s database access. Available on the Ubuntu hosting pilot.', $hosting],
       ] as [$field, $title, $description, $choices])
         <fieldset class="client-section">
           <legend>{{ $title }}</legend>

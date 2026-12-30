@@ -1,6 +1,8 @@
 @props(['name'])
 @php
     $paths = [
+        'file' => 'M6 3h8l5 5v13H6z M14 3v6h5 M10 13h5 M10 17h5',
+        'new-file' => 'M6 3h8l5 5v13H6z M14 3v6h5 M10 15h5 M12.5 12.5v5',
         'server' => 'M4 3h16v7H4z M4 14h16v7H4z M7 6.5h1 M7 17.5h1',
         'globe' => 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M3 12h18 M12 3c5 5 5 13 0 18-5-5-5-13 0-18',
         'migrate' => 'M3 7h10 M9 3l4 4-4 4 M4 14v5h16V9 M16 5h4v4',

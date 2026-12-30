@@ -66,11 +66,14 @@ class ClientController
             'name' => 'required|string|max:120',
             'hosting' => 'sometimes|array|list',
             'hosting.*' => ['string', 'distinct', Rule::in($options['hosting']->all())],
+            'file_domains' => 'sometimes|array|list',
+            'file_domains.*' => ['string', 'distinct', Rule::in($request->array('hosting'))],
             'builders' => 'sometimes|array|list',
             'builders.*' => ['string', 'distinct', Rule::in($options['builders']->keys()->all())],
         ]);
         $client->name = $data['name'];
         $client->hosting = $data['hosting'] ?? [];
+        $client->file_domains = $data['file_domains'] ?? [];
         $client->builders = $data['builders'] ?? [];
     }
 

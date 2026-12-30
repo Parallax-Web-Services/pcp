@@ -1,0 +1,21 @@
+[Unit]
+Description=PCP native host operation
+
+[Service]
+User=pcp-edge
+Group=pcp-edge
+WorkingDirectory=/opt/pcp-native
+ExecStart=/opt/pcp-native/bin/pcp-native rpc
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+RuntimeMaxSec=25
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pcp-native/vhosts /var/lib/pcp-native/operations
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+UMask=0077

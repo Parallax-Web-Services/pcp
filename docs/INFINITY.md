@@ -31,6 +31,15 @@ If data lives outside the code checkout, set `PCP_INFINITY_DATA` to the director
 
 For a private installation before public hosting is connected, set `PCP_INFINITY_PUBLIC_URL` to the dashboard's HTTPS origin followed by `/infinity`. The studio then links to the signed-in release viewer at `/infinity/sites/{slug}`. It shows the selected release and its referenced media. Unpublished sites return 404. The editable draft and preview remain under `/infinity/studio/{slug}`. When a separate public renderer serves the same store, use its origin for public links.
 
+## Set up a church and its domain
+
+1. Choose **Infinity Builder → New Fellowship site**. Enter the church name, choose a palette and any extra pages, and add the address, contact details, gathering times and sermon link you have. The studio opens a private draft with its own media library.
+2. As the configured staff operator, expand **Custom domain** during creation or choose **Assign a domain** on the project card later. Enter the primary hostname and all redirect aliases together. Only assign names the church controls. A conflict rolls back the whole assignment. Existing mappings stay protected. Church clients can publish their assigned content but cannot assign domains.
+3. Use **Add to Sites** to prefill the hosting form if the assigned names are missing from the PCP directory. This is a separate catalog action. Check the draft on desktop and phone before publishing.
+4. For automatic updates on a custom domain, configure a separate Fellowship renderer with `INFINITY_PUBLIC_DATA` pointing to the same directory as `PCP_INFINITY_DATA`, `INFINITY_PUBLIC_TEAM` matching the numeric Nexus team grant (for example `nexus:42`), and `INFINITY_PUBLIC_HOSTS` listing the primary name and aliases. Follow the public renderer instructions in Fellowship's README. Keep the PCP viewer on the panel's signed-in `/infinity` URL. The public-only renderer has no `/sites/{slug}` viewer.
+
+DNS, certificates and server routing remain separate. Once connected, each request reads the selected release. Assigning a domain after publishing can immediately expose that release to visitors. Static sites such as OCF still use a separate export and refresh. Keep the live store separate from the workstation draft.
+
 ## Access and hosting
 
 The named active staff login has administrator access to one configured workspace, including publishing. This is a direct operator grant. Standalone Nexus sign-in remains separate. The local workspace is available only on a local loopback dashboard. For a nonlocal installation the team must be an explicitly authorized `nexus:<numeric ID>` and the public application URL must use HTTPS. This integration currently supports one operator mapping, one SQLite store and the installed Fellowship edition.
