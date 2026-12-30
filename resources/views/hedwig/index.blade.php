@@ -77,13 +77,14 @@
     <div class="hw-line"><h2>Sender DNS</h2>
       <form method="post" action="{{ route('hedwig.dns') }}">@csrf<button><x-icon name="refresh"/> Recheck DNS</button></form>
     </div>
-    <p>{{ config('hedwig.domain') }} · {{ gmdate('H:i:s', $records['time']) }} UTC</p>
+    <p><a href="{{ route('hedwig.domains.show', $records['id']) }}">{{ $records['domain'] }}</a> · {{ gmdate('H:i:s', $records['time']) }} UTC</p>
     <dl class="hw-dns">
     @foreach($records['checks'] as $row)
       <div><dt>{{ $row['label'] }}</dt><dd>{{ $row['name'] }}</dd><dd class="{{ in_array($row['result'], ['Published','Matched']) ? 'hw-sent' : 'hw-deferred' }}">{{ $row['result'] }}</dd></div>
     @endforeach
     </dl>
-    <p>Published records still need a signed delivery test.</p>
+    <div class="hw-line"><a href="{{ route('hedwig.domains.show', $records['id']) }}">DNS instructions →</a>
+      <a class="button" href="{{ route('hedwig.domains.index') }}">Add domain</a></div>
   </section>
 </div>
 <section class="card">

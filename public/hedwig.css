@@ -77,3 +77,30 @@
 }
 
 .hw .hw-warn{color:var(--amber);margin-top:12px}
+.hw-domain-grid{display:grid;grid-template-columns:minmax(0, .85fr) minmax(0, 1.25fr);gap:22px;align-items:start}
+.hw-domain-grid .hw-box>p,.hw-record>p{margin-top:10px}
+.hw-domain-row{display:flex;justify-content:space-between;align-items:center;text-decoration:none;gap:14px;padding:20px 26px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.hw-domain-row:hover{background:var(--raised)}
+.hw-domain-row strong{color:var(--text);font-size:17px}
+.hw-domain-row span{font-size:13px;font-weight:650}
+.hw-create label{display:block;margin:18px 0 6px}
+.hw-create input,.hw-selector input{width:100%;margin:0 0 6px;min-width:0}
+.hw-create button{margin-top:20px}
+.hw-domain-head h2{font-size:clamp(24px,3vw,33px)}
+.hw-instructions{line-height:1.65;font-size:14px;color:#d0c7db;margin:16px 0 24px;max-width:95ch}
+.hw-record h3 span{font-weight:500;color:var(--muted);font-size:15px}
+.hw-record .hw-line>.pill{color:#ffc59f}
+.hw-record .hw-line>.live{color:var(--mint)}
+.hw-fields{margin:16px 0 0;display:grid;grid-template-columns:64px minmax(0,1fr) minmax(0,1.4fr);gap:14px 20px}
+.hw-fields .hw-value{grid-column:1/-1}
+.hw-fields dd,.hw-segments{display:flex;gap:8px;align-items:center;justify-content:space-between;min-height:42px;background:#0b0b13;border:1px solid var(--line);border-radius:9px;padding:6px 10px;margin-top:6px}
+.hw-fields code,.hw-segments code{background:none;color:#eeeaff;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;padding:4px}
+.hw-record button[hidden]{display:none}
+.hw-record button[data-copy]{padding:4px 9px;min-height:28px;font-size:12px;align-self:flex-start;flex:0 0 auto;white-space:nowrap}
+.hw-copy-status{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.hw-record details{margin-top:14px;font-size:14px}
+.hw-record summary{color:var(--link);cursor:pointer}
+.hw-selector{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:10px 0}
+.hw-selector input{display:block;margin:6px 0 0}
+@media(max-width:800px){.hw-domain-grid{grid-template-columns:1fr;gap:0}.hw-fields{grid-template-columns:1fr}.hw-fields .hw-value{grid-column:auto}}
+@media(max-width:440px){.hw-title nav{gap:0}.hw-title nav a{font-size:13px;padding:8px}.hw-domain-row{padding:17px}.hw-fields code{font-size:13px}}

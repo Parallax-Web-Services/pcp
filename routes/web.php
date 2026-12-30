@@ -27,6 +27,13 @@ Route::middleware(['auth', 'operator'])->group(function () {
     Route::prefix('hedwig')->name('hedwig.')->controller(\App\Http\Controllers\HedwigController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/dns', 'refresh')->middleware('throttle:6,1')->name('dns');
+        Route::prefix('domains')->name('domains.')->controller(\App\Http\Controllers\HedwigDomainController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->middleware('throttle:12,1,hedwig-add')->name('store');
+            Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+            Route::post('/{id}/dns', 'refresh')->whereNumber('id')->middleware('throttle:12,1,hedwig-check')->name('refresh');
+            Route::post('/{id}/selector', 'changeSelector')->whereNumber('id')->middleware('throttle:12,1,hedwig-selector')->name('selector');
+        });
         Route::get('/events', 'events')->name('events');
         Route::get('/events.csv', 'events')->middleware('throttle:10,1')->name('export');
         Route::post('/search', 'search')->middleware('throttle:60,1')->name('search');
@@ -58,6 +65,7 @@ Route::middleware(['auth', 'operator'])->group(function () {
 });
 
 // The pilot's nginx allowlist sends all additional assets to Laravel.
+Route::get('/hedwig.js', [\App\Http\Controllers\HedwigDomainController::class, 'script'])->withoutMiddleware('web');
 Route::get('/hedwig.css', [\App\Http\Controllers\HedwigController::class, 'stylesheet'])->withoutMiddleware('web');
 Route::post('/hedwig/collect', \App\Http\Controllers\HedwigIngestController::class)
     ->withoutMiddleware('web')->middleware('throttle:30,1,hedwig-collect');

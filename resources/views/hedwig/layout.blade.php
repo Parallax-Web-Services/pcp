@@ -14,7 +14,8 @@
     </div>
     <nav aria-label="HEDWIG">
       <a href="{{ route('hedwig.index') }}" @if(request()->routeIs('hedwig.index')) aria-current="page" @endif>Overview</a>
-      <a href="{{ route('hedwig.events') }}" @if(!request()->routeIs('hedwig.index')) aria-current="page" @endif>Message log</a>
+      <a href="{{ route('hedwig.domains.index') }}" @if(request()->routeIs('hedwig.domains.*')) aria-current="page" @endif>Domains</a>
+      <a href="{{ route('hedwig.events') }}" @if(request()->routeIs('hedwig.events', 'hedwig.message')) aria-current="page" @endif>Message log</a>
     </nav>
   </div>
   @yield('mail')

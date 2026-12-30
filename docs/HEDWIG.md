@@ -1,6 +1,24 @@
 # HEDWIG in PCP
 
-Sign in as an active staff operator and open **HEDWIG** at `/hedwig`. The dashboard reads one dedicated outbound Postfix instance. It checks the public sending identity and one sender domain. It does not provision a relay, change DNS, send test messages or authorize a cutover.
+Sign in as an active staff operator and open **HEDWIG** at `/hedwig`. The dashboard reads one dedicated outbound Postfix instance. It checks the public sending identity and DNS records for each registered sender domain. It does not provision a relay, change DNS, send test messages or authorize a cutover.
+
+## Add a sender domain
+
+Open **HEDWIG → Domains** and enter the domain from the From address, such as `example.org` or `news.example.org`. Use an ASCII hostname or its punycode form. Choose a DKIM selector unused by other mail providers. **Add domain** saves the sender and shows its DNS setup. The migration registers the existing configured sender first.
+
+Each domain page has the TXT values, the full DNS names and, when PCP detects the authoritative zone, the short host names. Use the short names in a dashboard that appends the zone. Use a TTL of 3600 seconds for new records. An explicit TXT owner overrides a wildcard. Resolve any explicit CNAME conflict with the current service owner first. Keep MX records and the relay’s own A and PTR records separate from sender setup.
+
+- **SPF** adds the configured outbound IPv4 address to the sender’s policy. Review the proposed edit and keep all legitimate senders in one record. [SPF record rules](https://www.rfc-editor.org/rfc/rfc7208.html#section-3)
+- **DKIM** publishes a unique 2048-bit RSA public key under the chosen selector. Use the raw value unless the DNS editor requires the quoted chunks shown under the record. Publish all chunks together in one TXT record. Recheck that the key matches. A selector change keeps the same key and changes the owner name. [DKIM DNS format](https://www.rfc-editor.org/rfc/rfc6376.html#section-3.6.2.2)
+- **DMARC** starts with a monitoring policy when there is no existing policy. Keep stricter policies. If a parent policy exists, review its subdomain handling before adding an override. [DMARC policies](https://www.rfc-editor.org/rfc/rfc9989.html)
+
+Select **Recheck DNS** after publishing. The checks inspect public records and the expected public key. They do not test SPF evaluation, message signing or mailbox delivery. Registration never authorizes a sender or changes DNS.
+
+### Key custody
+
+The signed publisher below is required for automatic DKIM key creation. PCP returns up to six opaque key IDs in a successful response and maintains three spare keys so a newly registered domain usually has a value immediately. The publisher uses OpenSSL on the mail host to create missing pairs and returns only public keys on its next signed check. A pending key can take two checks. An existing key cannot be replaced by a subsequent snapshot. Polling alone can still monitor mail but cannot provision keys.
+
+Back up the private directory `/var/lib/pcp-hedwig/keys/` on the mail host and the PCP database together. Each `hedwig_domains.key_id` corresponds to `<key_id>.pem` on the mail host. Configure the signer with the domain, selector and corresponding key before any live delivery. Keep private keys off the panel. If a key is lost, rotate it on the mail host and publish the replacement under a new selector before resuming delivery.
 
 ## Collect status and logs
 
@@ -11,8 +29,8 @@ Use the panel's normal Laravel environment and run `php artisan migrate --force`
 | PCP_HEDWIG_HOST | alpha.parallaxws.com | Exact value of the mail host's hostname |
 | PCP_HEDWIG_IDENTITY | hedwig.parallaxws.com | Outbound SMTP identity |
 | PCP_HEDWIG_IPV4 | 66.206.17.74 | Expected A and PTR pair |
-| PCP_HEDWIG_DOMAIN | klaxon.report | Sender domain for the DNS review |
-| PCP_HEDWIG_SELECTOR | hedwig | DKIM selector to check |
+| PCP_HEDWIG_DOMAIN | klaxon.report | Initial domain and preferred overview sender |
+| PCP_HEDWIG_SELECTOR | hedwig | Default selector for newly registered senders |
 
 Run one command from the PCP release directory under the account that owns the dashboard database.
 
