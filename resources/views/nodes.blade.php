@@ -23,7 +23,7 @@
         <tbody>
         @foreach($nodes as $hostname => $ips)
           <tr>
-            <td><strong>{{ $hostname }}</strong> @if($local === $hostname)<span class="pill live">This node</span>@endif</td>
+            <td><strong>{{ $hostname }}</strong> @if($local === $hostname)<span class="pill">This node</span>@endif</td>
             @unless($follower)
               <td data-label="Provider">
                 @if($providers->has($hostname))
@@ -66,6 +66,94 @@
     @endif
     <div class="foot">Sites compare public DNS with these addresses. A shared IP can serve several hostnames. The address alone cannot identify the server handling a request.</div>
   </section>
+  @if($fleet ?? null)
+    <section class="card padded client-access" aria-labelledby="fleet-heading">
+      <h2 id="fleet-heading">Hosting by server</h2>
+      <p class="hint">Host records show configured sites and services. Expected names come from site settings. Recent DNS answers can match several servers on a shared IP.</p>
+      @foreach($fleet['servers'] as $server)
+        @php($services = $server['services'])
+        <details>
+          <summary>
+            {{ $server['hostname'] ?? 'This installation' }}
+            <span class="muted">
+              · {{ $server['sites'] === null ? 'No host report' : count($server['sites']).' '.Str::plural('site', count($server['sites'])) }}
+              · {{ count($server['expectedDomains']) }} expected {{ Str::plural('name', count($server['expectedDomains'])) }}
+            </span>
+            @if($server['stale'])<span class="pill">Stale report</span>@endif
+          </summary>
+          <dl class="builder-details">
+            <div>
+              <dt>Evidence</dt>
+              <dd>
+                {{ match ($server['source']) {
+                    'native_routes' => 'Local Aperture routes', 'local_receipts' => 'Local host records',
+                    'peer_snapshot' => 'Authenticated peer report', 'local_unavailable' => 'Local host records unavailable',
+                    default => 'Directory only',
+                } }}
+                @if($server['reportedAt'])
+                  · {{ gmdate('M j, Y H:i', strtotime($server['reportedAt'])) }} UTC
+                  @if($server['stale']) · Over 15 minutes old @endif
+                @endif
+              </dd>
+            </div>
+            @if(isset($services['managedSites']))
+              <div>
+                <dt>Configured services</dt>
+                <dd>
+                  @if($services['nativeRoutes']){{ $services['nativeRoutes'] }} native routes · @endif
+                  @if($services['phpVersions'])PHP {{ implode(', ', $services['phpVersions']) }} · @endif
+                  {{ $services['mysqlDatabases'] }} reported MySQL {{ Str::plural('database', $services['mysqlDatabases']) }}
+                  · {{ $services['wordpressSites'] }} WordPress {{ Str::plural('site', $services['wordpressSites']) }}
+                </dd>
+              </div>
+            @endif
+            @if(isset($services['mailRelay']))
+              <div><dt>Mail relay</dt><dd>{{ ucfirst($services['mailRelay']['state']) }} · {{ gmdate('M j, Y H:i', strtotime($services['mailRelay']['checkedAt'])) }} UTC</dd></div>
+            @endif
+            <div><dt>Expected names</dt><dd>{{ implode(', ', $server['expectedDomains']) ?: 'None assigned' }}</dd></div>
+            <div><dt>Recent DNS matches</dt><dd>{{ implode(', ', $server['observedDomains']) ?: 'No matching addresses in current checks' }}</dd></div>
+            @foreach($server['checks'] as $check)
+              <div>
+                <dt>{{ $check['domain'] }}</dt>
+                <dd>
+                  {{ ucfirst(str_replace('_', ' ', $check['status'])) }} · {{ gmdate('H:i', strtotime($check['checkedAt'])) }} UTC
+                  @if($check['earliestCertificateExpiry']) · Public TLS expires {{ gmdate('M j, Y', strtotime($check['earliestCertificateExpiry'])) }} @endif
+                </dd>
+              </div>
+            @endforeach
+          </dl>
+          @foreach($server['sites'] ?? [] as $site)
+            <details>
+              <summary>{{ $site['primary'] }} <span class="muted">· {{ ucfirst(str_replace('_', ' ', $site['localStatus'])) }}</span></summary>
+              <dl class="builder-details">
+                <div><dt>Host record</dt><dd>
+                  @if($server['local'])<a href="{{ route('sites.show', $site['record']) }}">{{ $site['record'] }}</a>@else{{ $site['record'] }}@endif
+                  @if($site['receiptUpdatedAt']) · Updated {{ gmdate('M j, Y H:i', strtotime($site['receiptUpdatedAt'])) }} UTC @endif
+                </dd></div>
+                <div><dt>Attached names</dt><dd>{{ implode(', ', $site['domains']) }}</dd></div>
+                @if($site['localStatus'] !== 'route_configured')
+                  <div><dt>Runtime</dt><dd>{{ $site['php'] ? 'PHP '.$site['php'] : 'Not reported' }} @if($site['database']) · MySQL provisioned @endif @if($site['wordpress']) · WordPress @endif</dd></div>
+                  <div><dt>Active release</dt><dd>{{ $site['activeReleasePrefix'] ?? 'None' }}
+                    @if($site['activeInstalledAt']) · Installed {{ gmdate('M j, Y H:i', strtotime($site['activeInstalledAt'])) }} UTC @endif
+                    @if($site['releaseCount'] !== null) · {{ $site['releaseCount'] }} recorded @endif
+                  </dd></div>
+                  <div><dt>Backups</dt><dd>{{ $site['backupCount'] ?? 'Not reported' }}</dd></div>
+                  <div><dt>Schedules</dt><dd>{{ $site['scheduleCount'] ?? 'Not reported' }} @if($site['importedScheduleCount']) · {{ $site['importedScheduleCount'] }} imported @endif</dd></div>
+                  <div><dt>Preview TLS expiry</dt><dd>{{ $site['previewCertificateExpiresAt'] ? gmdate('M j, Y', strtotime($site['previewCertificateExpiresAt'])) : 'Not reported' }}</dd></div>
+                @endif
+              </dl>
+            </details>
+          @endforeach
+        </details>
+      @endforeach
+      @if($fleet['unregisteredTargets'])
+        <p class="hint">These expected destinations are missing from the server directory.</p>
+        <ul>@foreach($fleet['unregisteredTargets'] as $entry)<li>{{ $entry['domain'] }} → {{ $entry['node'] }}</li>@endforeach</ul>
+      @endif
+    </section>
+  @else
+    <p class="notice">Hosting reports are unavailable. The directory is still available.</p>
+  @endif
   @unless($follower)
     <datalist id="hosting-providers">
       @foreach($providers->uniqueStrict() as $provider)

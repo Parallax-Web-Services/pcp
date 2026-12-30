@@ -1,0 +1,147 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use App\Services\SshFailure;
+use App\Services\SshProfile;
+use App\Services\SshWorker;
+
+const HELP = <<<'TEXT'
+    Usage:
+      pcp-worker install
+      pcp-worker add LABEL SSH_ALIAS [--service=nginx.service] [--app=shop:8080/health]
+      pcp-worker list
+      pcp-worker test LABEL
+      pcp-worker config LABEL [--format=codex|json]
+      pcp-worker remove LABEL
+
+    Repeat --service or --app to allow additional checks. Only test contacts a host.
+    Config prints a client entry to stdout and never edits a client settings file.
+    TEXT;
+
+$root = dirname(__DIR__);
+if (! is_file($root.'/vendor/autoload.php')) {
+    fwrite(STDERR, "Install dependencies in the worker checkout with composer install --no-dev.\n");
+    exit(1);
+}
+require $root.'/vendor/autoload.php';
+umask(0077);
+
+function installWorker(): void
+{
+    $home = getenv('HOME');
+    if (! $home || ! str_starts_with($home, '/')) {
+        throw new DomainException('Set HOME to the absolute home directory of the worker account.');
+    }
+    $bin = $home.'/.local/bin';
+    $file = $bin.'/pcp-worker';
+    if (is_link($file) && realpath($file) === __FILE__) {
+        echo "pcp-worker is already installed.\n";
+        return;
+    }
+    if ((! is_dir($bin) && ! @mkdir($bin, 0700, true)) || ! @symlink(__FILE__, $file)) {
+        throw new DomainException('Cannot install ~/.local/bin/pcp-worker. Check the directory or existing entry. Nothing overwritten.');
+    }
+    echo "Installed ~/.local/bin/pcp-worker. Keep this checkout available.\n";
+}
+
+function addWorker(string $label, string $alias, array $options): void
+{
+    $services = $apps = [];
+    foreach ($options as $option) {
+        if (str_starts_with($option, '--service=')) {
+            $services[] = substr($option, 10);
+        } elseif (preg_match('/^--app=([a-z][a-z0-9_-]*):(.+)$/D', $option, $parts)) {
+            if (isset($apps[$parts[1]])) {
+                throw new DomainException('Use a different name for each application.');
+            }
+            $apps[$parts[1]] = $parts[2];
+        } else {
+            throw new DomainException(HELP);
+        }
+    }
+    SshProfile::register($label, $alias, $services, $apps);
+    echo "Added $label. Run pcp-worker test $label to verify the connection.\n";
+}
+
+function clientEntry(SshProfile $profile, string $format): void
+{
+    $name = 'pcp_'.$profile->label;
+    $entry = [
+        'command' => PHP_BINARY,
+        'args' => [dirname(__DIR__).'/artisan', 'pcp:mcp-ssh', '--profile='.$profile->label, '--revision='.$profile->revision],
+        'env' => ['PCP_WORKER_HOME' => SshProfile::directory()],
+    ];
+    $flags = JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
+    if ($format === '--format=json') {
+        echo json_encode(['mcpServers' => [$name => $entry]], $flags | JSON_PRETTY_PRINT).PHP_EOL;
+    } elseif ($format === '--format=codex') {
+        echo "[mcp_servers.$name]\n";
+        echo 'command = '.json_encode($entry['command'], $flags).PHP_EOL;
+        echo 'args = '.json_encode($entry['args'], $flags).PHP_EOL;
+        echo 'env = { PCP_WORKER_HOME = '.json_encode($entry['env']['PCP_WORKER_HOME'], $flags)." }\n";
+    } else {
+        throw new DomainException(HELP);
+    }
+}
+
+function testWorker(SshProfile $profile): int
+{
+    $worker = new SshWorker($profile);
+    $passed = true;
+    $checks = [];
+    foreach ($worker->tools() as $tool => $choices) {
+        foreach ($choices ?: [null] as $name) {
+            try {
+                $result = $worker->call($tool, $name ? ['name' => $name] : []);
+                $ok = match ($tool) {
+                    'pcp_ssh_service' => $result['activeState'] === 'active' && $result['loadState'] === 'loaded',
+                    'pcp_ssh_application' => $result['httpStatus'] >= 200 && $result['httpStatus'] < 300,
+                    default => true,
+                };
+                $checks[] = ['tool' => $tool, 'ok' => $ok] + $result;
+                $passed = $passed && $ok;
+            } catch (SshFailure $error) {
+                $checks[] = ['tool' => $tool, 'name' => $name, 'ok' => false, 'error' => $error->getMessage()];
+                $passed = false;
+                if ($tool === 'pcp_ssh_health') {
+                    break 2;
+                }
+            }
+        }
+    }
+    echo json_encode(['target' => $profile->label, 'ok' => $passed, 'checks' => $checks], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT).PHP_EOL;
+
+    return $passed ? 0 : 1;
+}
+
+try {
+    $command = $argv[1] ?? 'help';
+    if (in_array($command, ['--help', '-h', 'help'], true)) {
+        echo HELP.PHP_EOL;
+    } elseif ($command === 'install' && $argc === 2) {
+        installWorker();
+    } elseif ($command === 'add' && $argc >= 4) {
+        addWorker($argv[2], $argv[3], array_slice($argv, 4));
+    } elseif ($command === 'list' && $argc === 2) {
+        $rows = [];
+        foreach (SshProfile::labels() as $label) {
+            $profile = SshProfile::load($label);
+            $rows[] = ['label' => $profile->label, 'services' => $profile->services, 'applications' => array_keys($profile->applications)];
+        }
+        echo json_encode($rows, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR).PHP_EOL;
+    } elseif ($command === 'test' && $argc === 3) {
+        exit(testWorker(SshProfile::load($argv[2])));
+    } elseif ($command === 'config' && ($argc === 3 || $argc === 4)) {
+        clientEntry(SshProfile::load($argv[2]), $argv[3] ?? '--format=codex');
+    } elseif ($command === 'remove' && $argc === 3) {
+        SshProfile::remove($argv[2]);
+        echo "Removed {$argv[2]}. Remove its client entry and restart the client.\n";
+    } else {
+        throw new DomainException(HELP);
+    }
+} catch (DomainException $error) {
+    fwrite(STDERR, $error->getMessage().PHP_EOL);
+    exit(1);
+}

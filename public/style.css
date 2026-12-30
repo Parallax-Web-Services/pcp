@@ -582,3 +582,28 @@ details summary { cursor: pointer; font-weight: 650; }
   .domain-list .domain-actions { margin-top:8px; }
   .domain-list .dns-compact .dns-line { justify-content:flex-end; }
 }
+
+/* MCP account controls */
+.mcp-connect { grid-template-columns:minmax(300px,1fr) minmax(0,1.2fr); }
+.mcp-connect .card,.mcp-table td,.mcp-review dd { overflow-wrap:anywhere; }
+.mcp-options { border:0; padding:0; margin:16px 0; min-width:0; }
+.mcp-options legend { padding:0; font-weight:650; }
+.mcp-options label { display:flex; gap:10px; margin:10px 0; align-items:center; cursor:pointer; }
+.mcp-options input[type=checkbox] { flex:0 0 16px; width:16px; height:16px; margin:0; padding:0; accent-color:var(--purple); }
+.mcp-access { margin:14px 0; border-top:1px solid var(--line); padding-top:12px; }
+.mcp-access summary,.mcp-table summary { color:var(--link); cursor:pointer; }
+.mcp-intro code { display:block; padding:12px; border:1px solid var(--line); border-radius:8px; user-select:all; }
+.mcp-review { margin:18px 0; }
+.mcp-review .site-tools input,.mcp-plan input { max-width:100%; min-width:0; }
+.mcp-plan { min-width:170px; }
+.mcp-plan input { display:block; width:100%; }
+.mcp-plan button { margin-top:14px; }
+.mcp-table td { white-space:normal; }
+@media(max-width:840px) {
+  .mcp-connect { grid-template-columns:minmax(0,1fr); gap:0; }
+  .mcp-table table,.mcp-table tbody,.mcp-table tr,.mcp-table td { display:block; width:100%; min-width:0; }
+  .mcp-table tr { border-top:1px solid var(--line); padding:12px 0; }
+  .mcp-table td { border:0; padding-block:5px; }
+  .mcp-table thead { display:none; }
+  .mcp-table td[data-label]::before { content:attr(data-label); color:var(--muted); margin-right:12px; }
+}

@@ -22,7 +22,14 @@ class NodeController
         $providers = $follower ? collect() : DB::table('cloud_nodes')->whereNotNull('provider')
             ->orderBy('provider')->pluck('provider', 'hostname');
 
+        try {
+            $fleet = app(\App\Services\McpInventory::class)->call(request()->user(), 'pcp_fleet_overview', []);
+        } catch (\DomainException) {
+            $fleet = null;
+        }
+
         return view('nodes', [
+            'fleet' => $fleet,
             'nodes' => $nodes, 'local' => $this->directory->local(),
             'follower' => $follower, 'shared' => $shared, 'providers' => $providers,
         ]);

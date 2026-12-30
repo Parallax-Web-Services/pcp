@@ -31,15 +31,15 @@ final class InventoryTool extends Tool
             ],
             'pcp_get_site', 'pcp_check_destination' => [
                 'domain' => $schema->string()->max(254)->description('An attached hostname without a URL scheme or path.')->required(),
-            ],
-            'pcp_list_servers' => [],
+            ] + ($this->name === 'pcp_check_destination' ? ['refresh' => $schema->boolean()->default(false)] : []),
+            'pcp_list_servers', 'pcp_fleet_overview' => [],
         };
     }
 
     public function handle(Request $request, McpInventory $inventory): ResponseFactory|Response
     {
         try {
-            return Response::structured($inventory->call(request()->user(), $this->name, $request->all()));
+            return Response::structured($inventory->call(request()->user(), $this->name, $request->all(), request()->attributes->get('mcpToken')->sites));
         } catch (DomainException $error) {
             return Response::error($error->getMessage());
         }

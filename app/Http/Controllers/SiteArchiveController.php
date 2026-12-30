@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Client;
+use App\Models\McpToken;
 use App\Models\Site;
 use App\Models\SiteArchive;
 use App\Services\Hosting;
@@ -12,6 +13,7 @@ use App\Services\SiteDomains;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class SiteArchiveController
@@ -53,9 +55,19 @@ class SiteArchiveController
             $archive->archived_at = now();
             $archive->archived_by = $request->user()->id;
             $archive->save();
+            $this->invalidateRequests($domain);
         });
 
         return to_route('sites.index')->with('status', "$domain was archived. Hosting is unchanged.");
+    }
+
+    private function invalidateRequests(string $domain): void
+    {
+        // Older catalogs can serve Sites before the MCP migrations have run.
+        if (Schema::hasTable('pcp_mcp_requests')) {
+            DB::table('pcp_mcp_requests')->where('site', $domain)->where('state', 'pending')
+                ->update(['state' => 'stale', 'updated_at' => now()]);
+        }
     }
 
     public function restore(Request $request, string $domain, SiteArchive $archive)
@@ -83,6 +95,17 @@ class SiteArchiveController
             foreach (Client::whereJsonContains('hosting', $domain)->get() as $client) {
                 $client->hosting = array_values(array_diff($client->hosting, [$domain]));
                 $client->save();
+            }
+            $this->invalidateRequests($domain);
+            if (Schema::hasColumn('pcp_mcp_tokens', 'sites')) {
+                foreach (McpToken::whereJsonContains('sites', $domain)->lazyById() as $token) {
+                    // An empty list grants no sites. Only null grants account-wide access.
+                    $token->sites = array_values(array_diff($token->sites, [$domain]));
+                    $token->save();
+                }
+            }
+            if (Schema::hasTable('pcp_mcp_oauth_codes')) {
+                DB::table('pcp_mcp_oauth_codes')->whereNull('redeemed_at')->whereJsonContains('sites', $domain)->delete();
             }
             DB::table('site_destinations')->whereIn('domain', $this->names->group($domain)['domains'])->delete();
             DB::table('site_domains')->where('site', $domain)->delete();

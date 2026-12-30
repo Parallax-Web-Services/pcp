@@ -149,7 +149,7 @@ class McpTests(unittest.TestCase):
 
         shared_tools = {"pcp_list_sites", "pcp_get_site", "pcp_check_destination"}
         self.assertEqual(self.tools(client_token, browser=operator), shared_tools)
-        self.assertTrue(shared_tools | {"pcp_list_servers"} <= self.tools(staff_token))
+        self.assertEqual(self.tools(staff_token), shared_tools | {"pcp_list_servers"})
         self.denied(client_token, "pcp_list_servers")
         self.denied(staff_token, "pcp_unknown_tool")
 

@@ -1,0 +1,15 @@
+[Unit]
+Description=PCP host policy for one approved action
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/libexec/pcp-approved-actions.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=88
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes

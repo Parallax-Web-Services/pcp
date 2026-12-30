@@ -1,0 +1,9 @@
+{
+  "shop.example.org": {
+    "backup": true,
+    "deploy": false,
+    "reload-service": "shop.service",
+    "renew-tls": ["shop.example.org"],
+    "dns-address": {"shop.example.org": []}
+  }
+}

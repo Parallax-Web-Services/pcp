@@ -248,8 +248,13 @@ def https_check(name, address, read_title=False):
     conn = SiteConnection(name, address)
     try:
         conn.request("GET" if read_title else "HEAD", "/", headers={"User-Agent": "PCP-Destination/1", "Connection": "close"})
+        # The response may close the connection. Inspect the verified certificate first.
+        certificate = conn.sock.getpeercert() if conn.sock else None
         reply = conn.getresponse()
         result = {"address": address, "code": reply.status}
+        if isinstance(certificate, dict) and certificate.get("notAfter"):
+            expires = ssl.cert_time_to_seconds(certificate["notAfter"])
+            result["certificateExpiresAt"] = datetime.fromtimestamp(expires, timezone.utc).isoformat(timespec="seconds")
         if read_title and reply.status == 200 and reply.headers.get_content_type() == "text/html":
             parser = PageTitle()
             parser.feed(reply.read(65536).decode("utf-8", "replace"))
@@ -280,7 +285,9 @@ def destination(name, result, nodes, target):
     expected = set(addresses((nodes or {}).get(node, [])))
     found = set(result["addresses"])
     matches = {host: sorted(found.intersection(ips)) for host, ips in (nodes or {}).items() if found.intersection(ips)}
-    check = {**target, "expected": sorted(expected), "matches": matches, "https": []}
+    shared = any(sum(ip in ips for ips in matches.values()) > 1 for ip in found)
+    check = {**target, "expected": sorted(expected), "matches": matches, "https": [],
+             "shared": shared, "confidence": "unknown"}
     if result["state"] != "resolved":
         return {**check, "status": result["state"]}
     if nodes is None:
@@ -297,7 +304,7 @@ def destination(name, result, nodes, target):
     if len(found) > 8:
         return {**check, "status": "unverified"}
     with ThreadPoolExecutor(max_workers=8) as pool:
-        probes = list(pool.map(lambda address: https_check(name, address, bool(title)), sorted(found)))
+        probes = list(pool.map(lambda address: https_check(name, address, not redirect), sorted(found)))
     check["https"] = probes
     if any(p.get("error") or not (200 <= p["code"] < 300 or p.get("location")) for p in probes):
         status = "https_error"
@@ -312,7 +319,11 @@ def destination(name, result, nodes, target):
         status = "redirect_seen"
     else:
         status = "match"
-    return {**check, "status": status}
+    # Title and redirect checks attest only to the response for this exact name.
+    # An IP, certificate or matching page cannot establish a machine's identity.
+    confidence = {"site_match": "title_match", "redirect": "redirect_match",
+                  "match": "address_only", "shared": "shared_address"}.get(status, "unknown")
+    return {**check, "status": status, "confidence": confidence}
 
 
 def check_site(request):

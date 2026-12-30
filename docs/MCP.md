@@ -1,21 +1,25 @@
 # Connect an AI assistant to hosting
 
-A hosting company can offer read-only tools through its own panel. A customer with an authorized SSH account can also run a health check from a trusted worker such as a Slipstream worker running Codex. The two connections are independent. Neither requires a central Parallax service.
+A hosting company can offer diagnostics and operator-reviewed change requests through its own panel. A customer with an authorized SSH account can also run a health check from a trusted worker such as a Slipstream worker running Codex. The two connections are independent. Neither requires a central Parallax service.
 
 ## Choose the connection
 
 | What you have | Where the MCP server runs | What the assistant can check |
 | --- | --- | --- |
-| A PCP account | The hosting company's panel, over HTTPS | Assigned sites, domain aliases, DNS and HTTPS responses. Operators also see the cloud directory. |
-| SSH access to a Linux machine | The customer's trusted worker, over local stdio | Uptime, load averages, available memory and root filesystem usage on one configured host |
+| A PCP account | The hosting company's panel, over HTTPS | Assigned sites, domain aliases, DNS and HTTPS responses. Operators can also inspect the fleet and grant request permissions. |
+| SSH access to a Linux machine | The customer's trusted worker, over local stdio | Host health, selected systemd units and approved loopback HTTP endpoints |
 
 For example, ask “Which site owns this domain, where does it point, and did the expected homepage load?” Use the panel connection for that question. An SSH health check alone cannot establish where public traffic goes.
 
 ## Connect a panel
 
-1. Open **MCP connections** in the dashboard. Create a token for one device or integration. Choose 1 to 90 days, with a default of 30.
+Open **MCP connections**. For [OAuth sign-in](MCP-OAUTH.md), use the HTTPS endpoint shown on that page and select the tools and sites to share. OAuth connections last one hour and have read access only.
+
+For a personal token, follow these steps.
+
+1. Create a token for one device or integration. Check the tools to share. Select individual sites to limit access, or leave the site selection empty to follow all current and future assignments. Choose 1 to 90 days, with a default of 30.
 2. Save the token when it appears. PCP stores a hash and displays the secret only in that response. Supply it through your client's secret manager or the environment of the process that runs your client. Keep it out of URLs, prompts and repositories.
-3. For a Streamable HTTP client that supports a bearer token, use the endpoint shown on that panel and send the token in the `Authorization: Bearer` header. This release uses personal access tokens. It does not implement an OAuth consent flow.
+3. For a Streamable HTTP client that supports a bearer token, use the endpoint shown on that panel and send the token in the `Authorization: Bearer` header.
 4. For [Codex](https://developers.openai.com/codex/mcp/), set `PCP_MCP_TOKEN` through the client's environment and add the following entry to `~/.codex/config.toml`, replacing the hostname. Restart the client.
 
 ```toml
@@ -29,11 +33,12 @@ Use a separate server name, token and environment variable for each provider. A 
 | Tool | Arguments | Result |
 | --- | --- | --- |
 | `pcp_list_sites` | Optional `query`, `limit` (1–100, default 50), `offset` (0–100000) | Active hosting sites matching a domain or alias. Counts group www aliases. |
-| `pcp_get_site` | `domain` | Primary name, aliases, local deployment status and the primary name's configured destination. |
-| `pcp_check_destination` | `domain` | Public DNS and HTTPS check for that exact attached name, including the displayed destination status. |
+| `pcp_get_site` | `domain` | Primary name, aliases, local deployment status and the requested name's configured destination. |
+| `pcp_check_destination` | `domain`, optional boolean `refresh` | DNS, HTTPS, TLS and routing evidence for that name. Refresh bypasses the panel cache up to 10 times per minute per account. |
 | `pcp_list_servers` | None, operators only | Registered names, addresses, local node flag and available provider tags. |
+| `pcp_fleet_overview` | None, operators only | [Local inventory and opt-in peer snapshots](FLEET.md), including report age. |
 
-The server checks the token and account on every request. Client tokens follow current hosting grants. Builder access alone grants no hosting access. Archiving hides the site and all its names. The tools cannot publish, change DNS, edit sites, start jobs or run shell commands. Public titles and redirects are untrusted site data. A redirect check verifies only the first response. See [destination checks](DESTINATIONS.md) for cache and shared-address behavior.
+The server checks the token and account on every request. Client tokens follow current hosting grants. Builder access alone grants no hosting access. Archiving hides the site and all its names. Selecting specific sites excludes both server and fleet tools. Existing tokens retain their original read permissions. Only operator personal tokens can receive [change request permissions](MCP-OPERATIONS.md). Every change requires a separate review in the dashboard. Public titles and redirects are untrusted site data. A redirect check verifies only the first response. See [destination checks](DESTINATIONS.md) for cache and shared-address behavior.
 
 ### Host setup
 
@@ -53,4 +58,6 @@ command = "php"
 args = ["/opt/pcp/artisan", "pcp:mcp-ssh", "customer-web"]
 ```
 
-The only tool is `pcp_ssh_health`. It takes no arguments. The alias is fixed when the process starts. The check runs a fixed command without sudo, prompts, forwarding or new host-key trust. Failures return a generic error. Check the alias, verified host key and permissions locally. The panel endpoint has no access to this tool. Restrict the SSH account itself as well, since other processes running as the worker user may have independent SSH access.
+This basic configuration provides only `pcp_ssh_health`. It takes no arguments. The alias is fixed when the process starts. The check runs a fixed command without sudo, prompts, forwarding or new host-key trust. Failures return a generic error. Check the alias, verified host key and permissions locally. The panel endpoint has no access to this tool. Restrict the SSH account itself as well, since other processes running as the worker user may have independent SSH access.
+
+For named connections, local audit records, service and HTTP checks, and generated client configuration, follow the [Slipstream worker guide](SLIPSTREAM-WORKER.md). The [portable release](RELEASES.md) includes the panel and worker dependencies.

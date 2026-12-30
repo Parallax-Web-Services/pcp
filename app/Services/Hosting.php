@@ -37,7 +37,12 @@ class Hosting
 
     public function request(string $action, string $domain, array $arguments): void
     {
-        $socket = @stream_socket_client('unix://'.config('pcp.socket'), $error, $reason, 5);
+        $this->send(config('pcp.socket'), $action, $domain, $arguments);
+    }
+
+    public function send(string $path, string $action, string $domain, array $arguments): void
+    {
+        $socket = @stream_socket_client('unix://'.$path, $error, $reason, 5);
         if (! $socket) {
             throw new DomainException('The host service is unavailable. Refresh the site before retrying.');
         }

@@ -4,21 +4,37 @@ use App\Models\Operator;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
 
-Artisan::command('pcp:mcp-ssh {alias : Operator-configured OpenSSH host alias}', function () {
-    $alias = $this->argument('alias');
-    if (! App\Services\SshHealth::validAlias($alias)) {
-        $this->error('Specify one SSH configuration alias.');
+Artisan::command('pcp:mcp-ssh {alias? : OpenSSH alias for health only}
+    {--label= : Public label for a health-only alias}
+    {--profile= : Local connection label from pcp-worker}
+    {--revision= : Pin the client entry to a particular profile registration}', function () {
+    try {
+        $label = $this->option('profile');
+        if ($label !== null) {
+            $profile = App\Services\SshProfile::load($label);
+            if ($this->argument('alias') !== null || $this->option('label') !== null
+                || $this->option('revision') !== $profile->revision) {
+                throw new App\Services\SshFailure('profile');
+            }
+        } else {
+            if ($this->option('revision') !== null) {
+                throw new App\Services\SshFailure('profile');
+            }
+            $profile = new App\Services\SshProfile($this->option('label') ?? 'ssh-host', (string) $this->argument('alias'));
+        }
+    } catch (DomainException $error) {
+        fwrite(STDERR, $error->getMessage().PHP_EOL);
 
         return 1;
     }
 
     $transport = new Laravel\Mcp\Server\Transport\StdioTransport;
-    $server = new App\Mcp\SshServer($transport, $alias);
+    $server = new App\Mcp\SshServer($transport, new App\Services\SshWorker($profile));
     $server->start();
     $transport->run();
 
     return 0;
-})->purpose('Serve read-only Linux health metrics over MCP stdio for one authorized SSH host');
+})->purpose('Serve approved read-only diagnostics over MCP stdio for one SSH host');
 
 Artisan::command('pcp:bootstrap-operator', function () {
     if (Operator::where('username', 'operator')->exists()) {
@@ -90,3 +106,5 @@ Artisan::command('pcp:node-credentials {hostname}', function (App\Services\NodeD
 
     return 0;
 })->purpose('Rotate a node’s read-only directory token and write its private configuration to stdout');
+
+require_once __DIR__.'/../app/Console/FleetCommands.php';

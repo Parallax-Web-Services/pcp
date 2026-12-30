@@ -5,6 +5,7 @@ use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\HostingPlanController;
 use App\Http\Controllers\ImportController;
+use App\Http\Controllers\McpManagementController;
 use App\Http\Controllers\McpTokenController;
 use App\Http\Controllers\NodeController;
 use App\Http\Controllers\SessionController;
@@ -27,6 +28,15 @@ Route::middleware(['auth', \App\Http\Middleware\PanelAccount::class])->group(fun
     Route::get('/account/mcp', [McpTokenController::class, 'index'])->name('mcp.index');
     Route::post('/account/mcp', [McpTokenController::class, 'store'])->middleware('throttle:10,1,mcp-create')->name('mcp.store');
     Route::delete('/account/mcp/{token}', [McpTokenController::class, 'destroy'])->whereNumber('token')->name('mcp.destroy');
+    Route::prefix('account/mcp')->name('mcp.')->controller(McpManagementController::class)->group(function () {
+        Route::get('/activity', 'activity')->name('activity');
+        Route::middleware('operator')->group(function () {
+            Route::get('/approvals', 'approvals')->name('approvals');
+            Route::post('/approvals/{id}', 'review')->whereUuid('id')->middleware('throttle:20,1,mcp-approve')->name('review');
+            Route::get('/plans', 'plans')->name('plans');
+            Route::put('/plans/{account}', 'savePlan')->whereNumber('account')->name('plans.save');
+        });
+    });
     Route::get('/', [SiteController::class, 'index'])->name('sites.index');
     Route::middleware('operator')->group(function () {
         Route::get('/sites/create', [AddSiteController::class, 'create'])->name('sites.create');
@@ -126,3 +136,8 @@ Route::get('/hedwig.js', [\App\Http\Controllers\HedwigDomainController::class, '
 Route::get('/hedwig.css', [\App\Http\Controllers\HedwigController::class, 'stylesheet'])->withoutMiddleware('web');
 Route::post('/hedwig/collect', \App\Http\Controllers\HedwigIngestController::class)
     ->withoutMiddleware('web')->middleware('throttle:30,1,hedwig-collect');
+
+Route::post('/cloud/fleet/snapshot', \App\Http\Controllers\FleetSnapshotController::class)
+    ->withoutMiddleware('web')->middleware('throttle:20,1,fleet-snapshot');
+
+require __DIR__.'/mcp-oauth.php';

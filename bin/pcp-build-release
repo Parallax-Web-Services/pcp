@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Build a provider-neutral PCP dashboard and worker archive from a trusted local Git commit."""
+
+import argparse
+import gzip
+import hashlib
+import io
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCES = [
+    "README.md", "artisan", "composer.json", "composer.lock", "app", "bin",
+    "bootstrap/app.php", "bootstrap/providers.php", "config", "database/migrations",
+    "deploy", "docs", "host", "panel", "public", "resources", "routes", "tools",
+]
+OMIT = {"bin/pcp-build-release", "panel/tests.py"}
+PRIVATE_KEY = re.compile(rb"-----BEGIN (?:OPENSSH |EC |RSA |DSA |ENCRYPTED )?PRIVATE KEY-----")
+PRIVATE_NAMES = {".git", ".hg", ".svn", ".ssh", ".aws", ".codex", "auth.json",
+                 "id_ed25519", "id_rsa", "id_ecdsa", "audit.jsonl", "__pycache__"}
+
+
+def git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, stdout=subprocess.PIPE, check=True).stdout
+
+
+def check_path(path):
+    if (path.is_absolute() or ".." in path.parts or PRIVATE_NAMES.intersection(path.parts)
+            or path.name.startswith(".env") or ".sqlite" in path.name
+            or path.suffix.lower() in {".db", ".key", ".pem", ".p12", ".pfx", ".log", ".pyc"}):
+        raise ValueError(f"Unexpected or private path in release: {path}")
+
+
+def checkout(commit, stage):
+    # Only committed source. Do not copy a working tree, vendor, storage or generated manifests.
+    snapshot = git("archive", "--format=tar", commit, "--", *SOURCES)
+    with tarfile.open(fileobj=io.BytesIO(snapshot)) as source:
+        for member in source:
+            if member.isdir() or member.name in OMIT:
+                continue
+            path = PurePosixPath(member.name)
+            check_path(path)
+            if not member.isfile():
+                raise ValueError(f"Unexpected link or device in source: {path}")
+            dest = stage / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with source.extractfile(member) as stream, dest.open("xb") as output:
+                shutil.copyfileobj(stream, output)
+            dest.chmod(0o755 if member.mode & 0o111 else 0o644)
+    (stage / "bootstrap/cache").mkdir()
+
+
+def prepare(stage, scratch, commit):
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "composer"
+    composer = shutil.which("composer")
+    php = shutil.which("php")
+    if not composer or not php:
+        raise ValueError("Install PHP and Composer on the build host.")
+    # Use an isolated Composer home, with only the package cache shared. Keep the
+    # caller's credentials, APP_KEY, database, external integrations and storage out.
+    env = {
+        "PATH": str(Path(php).resolve().parent) + os.pathsep + os.defpath,
+        "HOME": str(scratch), "LANG": "C.UTF-8",
+        "COMPOSER_HOME": str(scratch / "composer"),
+        "COMPOSER_CACHE_DIR": str(Path(os.environ.get("COMPOSER_CACHE_DIR") or cache).resolve()),
+        "COMPOSER_ROOT_VERSION": "dev-main", "COMPOSER_NO_INTERACTION": "1",
+        "APP_ENV": "production", "APP_DEBUG": "false", "LOG_CHANNEL": "stderr",
+        "DB_DATABASE": ":memory:", "LARAVEL_STORAGE_PATH": str(scratch / "storage"),
+    }
+    if os.environ.get("COMPOSER_DISABLE_NETWORK") == "1":
+        env["COMPOSER_DISABLE_NETWORK"] = "1"
+        (scratch / "composer").mkdir()
+        (scratch / "composer/config.json").write_text(json.dumps({"config": {"cache-read-only": True}}))
+    for path in ("framework/cache/data", "framework/views", "framework/sessions", "logs"):
+        (scratch / "storage" / path).mkdir(parents=True)
+
+    def run(*args, capture=False):
+        return subprocess.run(args, cwd=stage, env=env, check=True,
+                              stdout=subprocess.PIPE if capture else sys.stderr).stdout
+
+    lock = (stage / "composer.lock").read_bytes()
+    common = ["--no-plugins", "--no-scripts", "--no-interaction", "--no-ansi"]
+    run(composer, "validate", "--no-check-publish", *common)
+    run(composer, "install", "--no-dev", *common, "--prefer-dist", "--no-progress", "--optimize-autoloader")
+    run(composer, "check-platform-reqs", "--no-dev", *common)
+    if (stage / "composer.lock").read_bytes() != lock:
+        raise ValueError("Composer changed the dependency lock during the build.")
+    run("php", "artisan", "package:discover", "--no-ansi")
+    routes = json.loads(run("php", "artisan", "route:list", "--json", capture=True))
+    for method, uri in [("GET", "login"), ("GET", "servers"), ("GET", "account/mcp"), ("POST", "mcp")]:
+        if not any(r["uri"] == uri and method in r["method"].split("|") for r in routes):
+            raise ValueError(f"Required route missing: {method} /{uri}")
+    run("php", "artisan", "help", "pcp:mcp-ssh", "--no-ansi", capture=True)
+    if (stage / "bin/pcp-worker").exists():
+        run("php", "bin/pcp-worker", "--help", capture=True)
+    metadata = {"schema": 1, "commit": commit, "composerLockSha256": hashlib.sha256(lock).hexdigest()}
+    (stage / "release.json").write_text(json.dumps(metadata, indent=2) + "\n")
+
+
+def package(stage, archive, epoch):
+    # Normalize permissions, owner and timestamps. Inspect the vendor tree too.
+    with archive.open("xb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=epoch) as gz, \
+            tarfile.open(mode="w|", fileobj=gz) as bundle:
+        for path in [stage, *sorted(stage.rglob("*"))]:
+            relative = path.relative_to(stage)
+            check_path(relative)
+            if path.is_symlink() or not (path.is_file() or path.is_dir()):
+                raise ValueError(f"Unexpected link or device in package: {relative}")
+            if relative.parts[:1] == ("storage",):
+                raise ValueError("Build unexpectedly created local storage inside the package.")
+            info = bundle.gettarinfo(str(path), arcname=str(path.relative_to(stage.parent)))
+            info.uid = info.gid = 0
+            info.uname = info.gname = ""
+            info.mtime = epoch
+            info.mode = 0o755 if info.isdir() or info.mode & 0o111 else 0o644
+            if info.isdir():
+                bundle.addfile(info)
+                continue
+            data = path.read_bytes()
+            if PRIVATE_KEY.search(data):
+                raise ValueError(f"Private key marker in {relative}")
+            bundle.addfile(info, io.BytesIO(data))
+
+
+def build(ref, output):
+    commit = git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}").decode().strip()
+    epoch = int(git("show", "-s", "--format=%ct", commit))
+    name = "pcp-" + commit[:12]
+    archive = output / (name + ".tar.gz")
+    checksum = output / (name + ".tar.gz.sha256")
+    if archive.exists() or checksum.exists():
+        raise ValueError(f"{name} already exists. Choose a different output directory.")
+    output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="pcp-build-") as temp, \
+            tempfile.TemporaryDirectory(dir=output, prefix=".pcp-release-") as staging:
+        scratch = Path(temp)
+        stage = scratch / name
+        checkout(commit, stage)
+        prepare(stage, scratch, commit)
+        artifact = Path(staging) / archive.name
+        package(stage, artifact, epoch)
+        digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+        sidecar = Path(staging) / checksum.name
+        sidecar.write_text(f"{digest}  {archive.name}\n")
+        # Publish complete files without clobbering an existing build.
+        os.link(artifact, archive)
+        try:
+            os.link(sidecar, checksum)
+        except OSError:
+            archive.unlink()
+            raise
+    print(archive)
+    print(checksum)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("ref", nargs="?", default="HEAD", help="Local commit, tag or branch (default HEAD)")
+    parser.add_argument("output", nargs="?", type=Path, default=Path("dist"), help="Output directory (default dist)")
+    options = parser.parse_args()
+    try:
+        build(options.ref, options.output.resolve())
+    except (OSError, ValueError, subprocess.CalledProcessError, tarfile.TarError) as error:
+        sys.exit(f"PCP release failed: {error}")

@@ -20,7 +20,7 @@ Operators can use **Servers** for the node directory and Aperture plans, **Migra
 
 ## Connect an AI assistant
 
-Open **MCP connections** to give a client read-only access to the hosting sites available to your account. Each installation serves its own branded endpoint at `/mcp`. Operators can also inspect the cloud directory. For a Linux host without PCP, a trusted worker can check system health over SSH. [Set up panel or worker access](docs/MCP.md).
+Open **MCP connections** to share selected sites and tools through the installation’s branded `/mcp` endpoint. [OAuth](docs/MCP-OAUTH.md) provides temporary read access. Operators can check [fleet reports](docs/FLEET.md), set account allowances and review [change requests](docs/MCP-OPERATIONS.md). A [Slipstream worker](docs/SLIPSTREAM-WORKER.md) can check a Linux host over SSH even if the provider has no panel integration. See [connection setup](docs/MCP.md) and [building a portable release](docs/RELEASES.md).
 
 ## Set up a branded hosting business
 

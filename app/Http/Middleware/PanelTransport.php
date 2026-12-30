@@ -18,6 +18,9 @@ class PanelTransport
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('Referrer-Policy', 'same-origin');
         $policy = "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'";
+        if ($request->routeIs('mcp.oauth.authorize', 'mcp.oauth.consent') && ($origin = $request->attributes->get('mcp_oauth_origin'))) {
+            $policy = str_replace("form-action 'self'", "form-action 'self' ".$origin, $policy);
+        }
         if ($request->routeIs('infinity.studio', 'infinity.preview', 'infinity.release')) {
             // The canvas uses inline positioning. Scripts still require the same origin or a per-response nonce.
             $policy .= "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' https:";
