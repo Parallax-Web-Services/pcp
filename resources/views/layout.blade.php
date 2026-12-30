@@ -7,6 +7,7 @@
   <title>@yield('title', 'Parallax CP')</title>
   <link rel="icon" type="image/svg+xml" href="{{ asset('parallax-mark.svg') }}">
   <link rel="stylesheet" href="{{ asset('style.css') }}">
+  <link rel="stylesheet" href="{{ asset('hedwig.css') }}">
   @if(request()->routeIs('imports.*','transfers.*'))<script src="{{ asset('transfers.js') }}" defer></script>@endif
 </head>
 <body>
@@ -19,6 +20,9 @@
   </a>
   @auth
     <nav aria-label="Main navigation">
+      @if(auth()->user()->is_staff)
+        <a href="{{ route('hedwig.index') }}" @if(request()->routeIs('hedwig.*')) aria-current="page" @endif>HEDWIG</a>
+      @endif
       <a href="{{ route('sites.index') }}" @if(request()->routeIs('sites.*')) aria-current="page" @endif>Sites</a>
       @if(app(\App\Services\InfinityWorkspace::class)->allowed())
         <a href="{{ route('infinity.index') }}" @if(request()->routeIs('infinity.*')) aria-current="page" @endif>Infinity Builder</a>

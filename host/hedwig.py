@@ -1,0 +1,151 @@
+"""Read a dedicated Postfix host for pcp:hedwig-sync. Output is a private pipe."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+
+
+def read(*args):
+    try:
+        result = subprocess.run(
+            args, capture_output=True, timeout=15, check=True, env={**os.environ, "LC_ALL": "C"}
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return result.stdout.splitlines()
+
+
+def queue_status(lines, now):
+    if lines is None:
+        return None
+    oldest = now
+    deferred = 0
+    for line in lines:
+        item = json.loads(line)
+        oldest = min(oldest, int(item["arrival_time"]))
+        deferred += item["queue_name"] == "deferred"
+    return {"messages": len(lines), "deferred": deferred, "oldest_seconds": now - oldest}
+
+
+def field(pattern, text):
+    match = re.search(pattern, text)
+    return match[1] if match else None
+
+
+def event(record):
+    # Do not pass raw journal text, SMTP replies, content or arbitrary headers to PCP.
+    text = record["MESSAGE"]
+    if not isinstance(text, str):
+        return None
+    key = field(r"^([A-Za-z0-9]{5,32}): ", text)
+    if not key:
+        return None
+    service = record["SYSLOG_IDENTIFIER"]
+    result = {"at": int(record["__REALTIME_TIMESTAMP"]), "queue": key}
+    if service.endswith("/smtpd") and ": client=" in text:
+        result.update(kind="submitted")
+    elif service == "postfix/cleanup" and ": message-id=" in text:
+        result.update(kind="received", message=field(r"message-id=<([^<>\s]{1,254})>", text))
+    elif service == "postfix/qmgr" and ": from=<" in text:
+        result.update(kind="queued", sender=field(r": from=<([^<>\s]{1,254})>", text),
+                      size=int(field(r", size=(\d+)", text) or 0))
+    elif service == "postfix/qmgr" and "status=expired" in text:
+        result.update(kind="expired")
+    elif service == "postfix/qmgr" and text.endswith(": removed"):
+        result.update(kind="removed")
+    elif service.endswith("/smtpd") and ": reject:" in text:
+        result.update(kind="rejected", code=field(r": ([45]\d\d) ", text),
+                      dsn=field(r": [45]\d\d ([45]\.\d{1,3}\.\d{1,3})\b", text),
+                      sender=field(r" from=<([^<>\s]{1,254})>", text),
+                      recipient=field(r" to=<([^<>\s]{1,254})>", text))
+    elif service == "postfix/smtp" and ": to=<" in text:
+        kind = field(r", status=(sent|deferred|bounced|expired)\b", text)
+        if not kind:
+            return None
+        delay = field(r", delay=([\d.]+),", text)
+        result.update(kind=kind, recipient=field(r": to=<([^<>\s]{1,254})>", text),
+                      relay=field(r", relay=([\w.-]+)\[", text),
+                      dsn=field(r", dsn=([245]\.\d{1,3}\.\d{1,3}),", text),
+                      code=field(r"(?:said: |status=\w+ \()([245]\d\d)\b", text),
+                      delay_ms=round(float(delay) * 1000) if delay else None)
+        for phrase, category in (("timed out", "timeout"), ("refused", "refused"),
+                                 ("not found", "unresolved"), ("tls", "tls"),
+                                 ("quota", "quota"), ("blocked", "blocked")):
+            if phrase in text.lower():
+                result["reason"] = category
+                break
+    else:
+        return None
+    return result
+
+
+def journal(since, until):
+    # Work forward in bounded windows. Never advance past a truncated result.
+    services = ("cleanup", "qmgr", "smtp", "smtpd", "submission/smtpd", "smtps/smtpd")
+    while True:
+        lines = read("journalctl", "--quiet", "--no-pager", "-o", "json",
+                     "--output-fields=MESSAGE,SYSLOG_IDENTIFIER", "--since=@" + str(since),
+                     "--until=@" + str(until), "-n", "20001",
+                     *["--identifier=postfix/" + name for name in services])
+        if lines is None or len(lines) <= 20000:
+            return lines, until
+        if until - since <= 2:
+            raise ValueError("Journal window too large.")
+        until = since + (until - since) // 2
+
+
+def collect(since):
+    now = int(time.time())
+    spool = Path("/var/spool/postfix")
+    disk = shutil.disk_usage(spool if spool.is_dir() else "/")
+    unit = read("systemctl", "show", "postfix", "--property=LoadState,ActiveState")
+    queue = queue_status(read("postqueue", "-j"), now)
+    if queue is not None:
+        state = "running"
+    elif unit and b"LoadState=not-found" in unit and not shutil.which("postqueue"):
+        state = "absent"
+    elif unit and b"LoadState=loaded" in unit and b"ActiveState=inactive" in unit:
+        state = "stopped"
+    else:
+        state = "unknown"
+    entries, through = (None, now) if state == "absent" else journal(since, now)
+    return {
+        "version": 1, "host": socket.gethostname(), "checked": now, "relay": state,
+        "disk": {"free": disk.free, "total": disk.total, "spool": spool.is_dir()},
+        "queue": queue, "journal": entries is not None, "through": through,
+        "events": [item for line in entries or [] if (item := event(json.loads(line)))],
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ssh", help="SSH host alias for a remote collector")
+    parser.add_argument("--since", type=int, required=True)
+    args = parser.parse_args()
+    if sys.stdout.isatty():
+        sys.exit("Use the PCP sync command. Output can contain envelope addresses.")
+    if args.ssh:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,252}", args.ssh):
+            parser.error("Supply a configured SSH alias.")
+        result = subprocess.run(
+            ["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+             "-o", "ConnectTimeout=5", args.ssh, "python3", "-", "--since", str(args.since)],
+            input=Path(__file__).read_bytes(), capture_output=True, timeout=55, check=True,
+        )
+        sys.stdout.buffer.write(result.stdout)
+    else:
+        print(json.dumps(collect(args.since), separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        sys.exit("HEDWIG check failed.")

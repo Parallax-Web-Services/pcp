@@ -1,0 +1,44 @@
+# HEDWIG in PCP
+
+Sign in as an active staff operator and open **HEDWIG** at `/hedwig`. The dashboard reads one dedicated outbound Postfix instance. It checks the public sending identity and one sender domain. It does not provision a relay, change DNS, send test messages or authorize a cutover.
+
+## Collect status and logs
+
+Use the panel's normal Laravel environment and run `php artisan migrate --force`. The pilot defaults to Alpha. Override these settings for another installation.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| PCP_HEDWIG_HOST | alpha.parallaxws.com | Exact value of the mail host's hostname |
+| PCP_HEDWIG_IDENTITY | hedwig.parallaxws.com | Outbound SMTP identity |
+| PCP_HEDWIG_IPV4 | 66.206.17.74 | Expected A and PTR pair |
+| PCP_HEDWIG_DOMAIN | klaxon.report | Sender domain for the DNS review |
+| PCP_HEDWIG_SELECTOR | hedwig | DKIM selector to check |
+
+Run one command from the PCP release directory under the account that owns the dashboard database.
+
+```sh
+php artisan pcp:hedwig-sync --ssh=alpha
+```
+
+This invokes Python 3 on the panel and the dedicated mail host over a configured SSH alias, with batch mode and strict host key checking. Keep SSH credentials unavailable to HTTP workers. The collector reads the Postfix unit, [postqueue JSON](https://manpages.debian.org/bookworm/postfix/postqueue.1.en.html), spool filesystem and systemd journal. It needs read access to those sources. No command uses sudo. For a panel on the dedicated mail host, use `--local`. For a private agent pipe, `--stdin` accepts the same JSON snapshot produced by the collector. Never write collector output to logs or a public directory.
+
+For continuous collection, run every minute with a non-overlapping job. Substitute the PCP installation and writable storage paths.
+
+```cron
+* * * * * cd /opt/pcp && /usr/bin/flock -n storage/hedwig.lock /usr/bin/php artisan pcp:hedwig-sync --ssh=alpha
+```
+
+**Reload status** reads the last imported sample. Samples over five minutes old lose their live metrics. Missing queue data is displayed as unavailable. An empty queue has a measured count of zero. **Recheck DNS** refreshes the five-minute DNS cache. SPF, DKIM and DMARC show record presence only. Verify alignment with a signed delivery test before sending.
+
+## Trace a message
+
+Open **Message log** and enter an exact queue ID, Message-ID, sender, recipient, domain or relay hostname. Select a queue ID to see its history in UTC. Filter events by type and period. **Export CSV** streams the filtered events across all result pages, omitting mailbox names and address hashes.
+
+- SMTP submission and cleanup show when Postfix saw the message. Queue entries include the envelope sender and message size when available.
+- Each SMTP attempt has its own timestamp, outcome, relay, delay, status code and enhanced status when available. A deferred attempt can be followed by a successful retry. Remote acceptance establishes only that the next server accepted the message.
+- Bounces, policy rejections, expiration and queue removal have separate events. A pre-queue rejection gets an individual reference. Enable long Postfix queue IDs to avoid correlating reused short IDs within retention.
+- The collector reads conventional Postfix cleanup, qmgr, smtp, smtpd, submission/smtpd and smtps/smtpd journal identifiers. Confirm journal visibility and retention on the host. Custom syslog names or file-only logging require an adapter. Events outside Postfix, including an application failing before submission, mailbox complaints, opens and clicks, require separate sources.
+
+The initial import covers the previous day. Later runs resume from the last journal check, overlap by a second and deduplicate events. A busy journal is read in shorter windows of up to 20,000 rows. Run the sync again while the dashboard shows a backlog. Monitor nonzero exits and stale samples. A failed import leaves the previous snapshot in place.
+
+PCP keeps a rolling 30-day history and prunes it during sync. Mailbox addresses pass through the private import pipe and are converted to keyed hashes and domains before database storage. Exact search uses an encrypted session value. Keep the application key stable. The panel retains Message-IDs, queue IDs and structured delivery diagnostics. It discards raw SMTP replies, authentication details, subjects and bodies. Protect the database and any exports as private operational records.

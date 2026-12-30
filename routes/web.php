@@ -24,6 +24,14 @@ Route::middleware(['auth', 'operator'])->group(function () {
         });
     }
     Route::get('/hosting-plan', [HostingPlanController::class, 'show'])->name('hosting-plan.show');
+    Route::prefix('hedwig')->name('hedwig.')->controller(\App\Http\Controllers\HedwigController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/dns', 'refresh')->middleware('throttle:6,1')->name('dns');
+        Route::get('/events', 'events')->name('events');
+        Route::get('/events.csv', 'events')->middleware('throttle:10,1')->name('export');
+        Route::post('/search', 'search')->middleware('throttle:60,1')->name('search');
+        Route::get('/messages/{queue}', 'message')->where('queue', '[a-zA-Z0-9-]{5,40}')->name('message');
+    });
     Route::post('/hosting-plan', [HostingPlanController::class, 'preview'])->name('hosting-plan.preview');
     Route::get('/sites/{domain}', [SiteController::class, 'show'])->name('sites.show');
     Route::post('/sites/{domain}/action', [SiteController::class, 'action'])->name('sites.action');
