@@ -30,9 +30,13 @@ foreach (['wordpress','magento'] as $profile) {
 }
 foreach ([
     ['plan','static','site','*.example.test','127.0.0.1:19001'],
+    ['plan','static','site','site.example.test..','127.0.0.1:19001'],
+    ['plan','static','site','site.example.42','127.0.0.1:19001'],
+    ['plan','static','site','site.example.0xff','127.0.0.1:19001'],
     ['plan','static','site','site.example.test','192.0.2.1:80'],
     ['plan','static','site','site.example.test','127.0.0.1:65536'],
     ['plan','laravel-php','site','site.example.test','/run/../etc/app.sock'],
+    ['plan','laravel-php','site','site.example.test','/run/'.str_repeat('a', 100).'.sock'],
     ['plan','static','bad;name','site.example.test','127.0.0.1:80'],
 ] as $invalid) {
     [$code]=run($invalid);
