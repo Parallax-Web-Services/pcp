@@ -47,7 +47,7 @@ Update the panel and host code together, back up the database, then run the migr
 ```sh
 cd /opt/parallax-cp/current
 sudo -u parallax-panel env PCP_ENV_FILE=/etc/parallax-cp/dashboard.env php artisan migrate --force --path=database/migrations/2026_12_31_000017_github_deployments.php
-sudo install -m 0644 ops/parallax-cp-github.service ops/parallax-cp-github.timer /etc/systemd/system/
+sudo install -m 0644 deploy/github/parallax-cp-github.service deploy/github/parallax-cp-github.timer /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now parallax-cp-github.timer
 systemctl status parallax-cp-github.timer

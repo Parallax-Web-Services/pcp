@@ -122,9 +122,10 @@ as_panel pcp:bootstrap-operator < "$etc/operator-password"
 as_panel view:cache
 
 install -m 0755 "$src/ops/parallax-cp" /usr/local/sbin/parallax-cp
-for unit in parallax-cp-transfers.timer parallax-cp-transfers.service parallax-cp-ops.socket parallax-cp-ops@.service parallax-cp-backend-cert.service parallax-cp-backend-cert.timer parallax-cp-github.timer parallax-cp-github.service; do
+for unit in parallax-cp-transfers.timer parallax-cp-transfers.service parallax-cp-ops.socket parallax-cp-ops@.service parallax-cp-backend-cert.service parallax-cp-backend-cert.timer; do
     install -m 0644 "$src/ops/$unit" "/etc/systemd/system/$unit"
 done
+install -m 0644 "$src/deploy/github/parallax-cp-github.service" "$src/deploy/github/parallax-cp-github.timer" /etc/systemd/system/
 systemctl daemon-reload
 pool_config="$work/pool.conf"
 cp "$src/ops/dashboard-pool.conf" "$pool_config"
