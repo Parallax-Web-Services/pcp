@@ -1,0 +1,47 @@
+[Unit]
+Description=Aperture isolated site origin %i
+Requires=pcp-aperture-filter.service
+After=pcp-aperture-filter.service php8.3-fpm.service
+
+[Service]
+User=www-data
+Group=www-data
+RootDirectory=/var/lib/pcp-origins/%i
+WorkingDirectory=/
+BindReadOnlyPaths=/opt/pcp-aperture/origin:/aperture /etc/pcp-aperture/workers/%i.json:/site.json
+BindReadOnlyPaths=/lib/x86_64-linux-gnu/libm.so.6 /lib/x86_64-linux-gnu/libgcc_s.so.1 /lib/x86_64-linux-gnu/libc.so.6 /lib64/ld-linux-x86-64.so.2
+ExecStart=/aperture origin /site.json
+Environment=TOKIO_WORKER_THREADS=2 APERTURE_MAX_CONNECTIONS=48 APERTURE_UPSTREAM_RESPONSE_TIMEOUT_SECS=108
+Environment=APERTURE_CONNECTION_TIMEOUT_SECS=7200 APERTURE_DRAIN_TIMEOUT_SECS=120
+Restart=always
+RestartSec=2
+TimeoutStopSec=130
+CPUQuota=100%
+MemoryMax=256M
+TasksMax=32
+LimitNOFILE=512
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateDevices=yes
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+CapabilityBoundingSet=
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=~@mount @reboot @swap @debug @module @raw-io
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

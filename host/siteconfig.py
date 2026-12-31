@@ -17,6 +17,7 @@ STATUS = ROOT / "status"
 BACKUPS = ROOT / "backups"
 HOMES = Path("/srv/parallax-cp")
 PHP = "8.3"
+APERTURE_PLAN = Path("/etc/pcp-aperture/native.json")
 WP_PREFIX = re.compile(r"[A-Za-z0-9_]{1,48}")
 WEBROOTS = ("public", "public_html", "httpdocs")
 COMMIT = re.compile(r"(?:[a-f0-9]{40}|[a-f0-9]{64})")
@@ -334,6 +335,13 @@ def prepare(domain, webroot="public", wordpress_prefix=None, public_https=False)
     return publish(domain)
 
 
+def sync_origin(domain):
+    """An empty prepared site has no document root until its first activation."""
+    if APERTURE_PLAN.is_file() and active_release(check_domain(domain)):
+        run(["/usr/bin/python3", "-IB", "/opt/pcp-aperture/native.py", "sync", domain],
+            stdout=subprocess.DEVNULL)
+
+
 def web_config_target(vhost, config, origins=Path("/etc/pcp-aperture/origins")):
     """Keep an activated preview on its account gateway during PCP changes."""
     if not vhost.exists() or not vhost.read_text().startswith("# Managed PCP Aperture preview\n"):
@@ -420,9 +428,14 @@ php_admin_value[upload_tmp_dir] = {upload_tmp}
     }}
 }}
 """
-    vhost, nginx_config = web_config_target(vhost, nginx_config)
+    native = APERTURE_PLAN.is_file()
+    configs = [(pool, php_config)]
+    services = [f"php{PHP}-fpm"]
+    if not native:
+        configs.append(web_config_target(vhost, nginx_config))
+        services.append("nginx")
     changes = []
-    for path, desired in ((pool, php_config), (vhost, nginx_config)):
+    for path, desired in configs:
         previous = path.read_text() if path.exists() else None
         if previous != desired:
             changes.append((path, desired, previous))
@@ -432,13 +445,16 @@ php_admin_value[upload_tmp_dir] = {upload_tmp}
         for path, desired, _ in changes:
             atomic(path, desired, 0o644)
         run([f"php-fpm{PHP}", "-t"])
-        run(["nginx", "-t"])
-        run(["systemctl", "reload", f"php{PHP}-fpm", "nginx"])
+        if not native:
+            run(["nginx", "-t"])
+        run(["systemctl", "reload", *services])
+        if native:
+            sync_origin(domain)
     except Exception:
         for path, _, previous in changes:
             if previous is None:
                 path.unlink(missing_ok=True)
             else:
                 atomic(path, previous, 0o644)
-        subprocess.run(["systemctl", "reload", f"php{PHP}-fpm", "nginx"], check=False)
+        subprocess.run(["systemctl", "reload", *services], check=False)
         raise

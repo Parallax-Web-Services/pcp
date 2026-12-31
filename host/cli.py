@@ -13,6 +13,8 @@ import tarfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from siteconfig import (
+    APERTURE_PLAN,
+    sync_origin,
     ROOT,
     WEBROOTS,
     check_domain,
@@ -102,8 +104,11 @@ def dispatch(a):
     if a.action == "renew-preview":
         spec_for(name)
         issue_cert(name)
-        run(["nginx", "-t"])
-        run(["systemctl", "reload", "nginx"])
+        if APERTURE_PLAN.is_file():
+            sync_origin(name)
+        else:
+            run(["nginx", "-t"])
+            run(["systemctl", "reload", "nginx"])
     return publish(name)
 
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Renew the TLS leaf used on the private link between the public proxy and the dashboard.
 set -euo pipefail
+[[ ! -f /etc/pcp-aperture/native.json ]] || exit 0
 etc=/etc/parallax-cp
 [[ -f "$etc/ingress.env" ]] || exit 0
 . "$etc/ingress.env"

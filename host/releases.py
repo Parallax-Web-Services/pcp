@@ -34,6 +34,7 @@ from siteconfig import (
     spec_for,
     sql,
     stamp,
+    sync_origin,
 )
 from schedules import definitions, require_scripts
 
@@ -111,10 +112,20 @@ def activate(domain, sha):
     ).exists():
         raise ValueError("Finish the pending restore before activating this site.")
     require_scripts(domain, home / "releases" / sha)
+    previous = active_release(domain)
     temp = home / (".activate-" + secrets.token_hex(8))
     try:
         temp.symlink_to(Path("releases") / sha)
         os.replace(temp, home / "current")
+        try:
+            sync_origin(domain)
+        except Exception:
+            if previous:
+                temp.symlink_to(Path("releases") / previous)
+                os.replace(temp, home / "current")
+            else:
+                (home / "current").unlink()
+            raise
     finally:
         temp.unlink(missing_ok=True)
     return publish(domain)

@@ -1,8 +1,8 @@
 [Unit]
 Description=PCP Aperture gateway for %i
-Wants=network-online.target nginx.service
+Wants=network-online.target
 Requires=pcp-aperture-filter.service
-After=network-online.target nginx.service pcp-aperture-filter.service
+After=network-online.target pcp-aperture-filter.service
 
 [Service]
 User=pcpa-%i

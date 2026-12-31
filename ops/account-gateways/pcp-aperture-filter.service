@@ -1,6 +1,5 @@
 [Unit]
 Description=Restrict PCP Aperture private ports
-Before=nginx.service
 After=nftables.service
 [Service]
 Type=oneshot

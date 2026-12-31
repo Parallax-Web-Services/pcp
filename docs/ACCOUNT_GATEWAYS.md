@@ -2,6 +2,55 @@
 
 Use this layout on an Ubuntu PCP host with an existing [private HTTPS ingress](LEGACY_PILOT.md) and working site configurations. The [dedicated native installer](APERTURE_INTEGRATION.md) is a separate deployment path.
 
+## Native application origins
+
+After migrating an Ubuntu pilot, public traffic goes through these services.
+
+```text
+Public Apache virtual host
+  → TLS to the guest Aperture gateway
+  → account Aperture gateway
+  → isolated site worker
+  → static files or the site's PHP-FPM socket
+```
+
+The external proxy and public DNS remain unchanged. A private Aperture gateway handles preview TLS on loopback port 8443. It connects to the same account gateways. A separate local dashboard worker listens on 8740. The systemd template for workers uses an empty root with read-only binds for the executable, runtime libraries, one profile, the site's release tree and at most one FPM socket. The dashboard can also bind an explicitly configured private review directory. Each PHP pool retains its identity and data.
+
+### Migrate an existing account gateway host
+
+1. Build the pinned Linux x86-64 Aperture executable and install it as `/opt/pcp-aperture/origin`. Keep the running gateway executable in place. Copy the matching files from [ops/account-gateways](../ops/account-gateways/) into that root-owned directory. Check the shared libraries against the unit's bind list.
+2. Copy `/etc/pcp-aperture/plan.json` to `candidate.json` beside it with mode 0600. Keep every prior site field and add one `worker` object to each entry. Treat these files as secrets. Translate and review all custom application rules before routing traffic. New worker profiles do not read nginx configuration.
+3. Run the following on the guest as root. Stage retains the original routes, unit files and firewall for rollback. The candidate preview listener is on 18443. Private site worker ports use 19600 plus the site slot. Test the expected Host on loopback as root. Compare real responses, authorization, redirects, cookies, byte ranges, caching and error paths with the old routes.
+
+```sh
+cd /opt/pcp-aperture
+python3 -IB native.py stage
+python3 -IB native.py route panel
+```
+
+4. Verify operator login, OAuth discovery, assets and logout on the public panel. Use `route ACCOUNT` one account at a time and check the gateway status counters. Confirm no unrelated service uses the old listeners. Run `python3 -IB native.py finish` to verify all routes, retire nginx and its old certificate timer, and switch local services. Run `python3 -IB native.py check` and repeat the application checks. Confirm nginx is inactive and disabled.
+5. Deploy the matching PCP host code. The active root-only `/etc/pcp-aperture/native.json` selects Aperture for site activation, certificate renewal and pilot upgrades. The daily Aperture timer manages both the ingress certificates and preview leaves. A new private site's first activation reserves its own account and slot. Public exposure requires explicit operator configuration. Check worker mounts after changing a pool or restarting FPM.
+
+| Worker example | Purpose |
+| --- | --- |
+| `{"mode":"panel"}` | Dashboard and discovery endpoints |
+| `{"mode":"infinity","redirects":{"contact.php":"/contact/"},"rules":[{"params":{"page_id":"7"},"target":"/visit/"}]}` | Publication with ordered query and path redirects |
+| `{"mode":"wordpress","deny_prefixes":["cgi-bin/"]}` | WordPress with additional denied directories |
+| `{"mode":"wordpress","owner_only":true}` | Require the site's fixed private session script before serving protected requests |
+| `{"mode":"php"}` | Existing PHP or HTML site |
+| `{"mode":"front_controller"}` | All requests go to the PHP index |
+| `{"mode":"redirect","destination":"https://example.test/"}` | Permanent redirect |
+
+Use one preview name per account on this pilot. A public name and a different private preview can share an account. The filter permits only root and the owning account to reach each site worker. The administrative listeners are root-only. The edge and preview services use separate identities and certificate directories. Preserve the old packages and origin files until the rollback window closes.
+
+### Roll back a migration
+
+Run `python3 -IB /opt/pcp-aperture/native.py rollback` as root while the host registry still matches the migration snapshot. The helper restores the old port restrictions before nginx starts, verifies the previous account targets and then stops the native workers. It refuses to overwrite an expanded registry. Reconcile any later site changes first. Check certificate validity, login, protected media and each preview after recovery.
+
+## Initial pilot with nginx origins
+
+The following instructions cover the original migration stage, before switching to the native workers.
+
 ```text
 Public Apache virtual host
   → verified TLS, original Host and a single observed client IP

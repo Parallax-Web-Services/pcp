@@ -1,7 +1,7 @@
 """Layer per-account Aperture gateways over the Ubuntu PCP pilot.
 
 The operator supplies an explicit JSON plan. Never infer public status from DNS
-or a receipt. Legacy application rules remain in private nginx origins.
+or a receipt. Use native.py to migrate the initial private nginx origins.
 """
 import argparse
 import fcntl
@@ -14,6 +14,7 @@ import pwd
 import re
 import secrets
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -68,7 +69,7 @@ def checked(plan):
             raise ValueError('Invalid site user')
         if s.get('source') and not re.fullmatch(r'[a-z0-9-]+\.conf', s['source']):
             raise ValueError('Invalid origin configuration name')
-        if not (s.get('source') or s.get('preview')) or (s.get('public') and not s.get('source')):
+        if not (s.get('source') or s.get('preview') or s.get('worker')) or (s.get('public') and not (s.get('source') or s.get('worker'))):
             raise ValueError('An explicit origin is required')
         if s.get('public') and s.get('aliases'):
             raise ValueError('List canonical public hosts individually')
@@ -105,7 +106,7 @@ def first(sites):
     return min(s['slot'] for s in sites)
 
 
-def firewall(plan, groups):
+def firewall(plan, groups, native=False, staging=False):
     # Only this table is replaced. No system rules, policies or SSH ports change.
     rules = ['table inet pcp_aperture', 'flush table inet pcp_aperture',
              'table inet pcp_aperture {', ' chain input { type filter hook input priority -10; policy accept;',
@@ -118,10 +119,20 @@ def firewall(plan, groups):
         rules.append(f'  ip daddr 127.0.0.1 tcp dport {port} meta skuid != {{ {ids} }} reject')
     guard(19300, [])
     web = pwd.getpwnam('www-data').pw_uid
+    permitted = [uid(EDGE)]
+    if native:
+        guard(19340, [])
+        permitted.append(uid('preview'))
+    if not native or staging:
+        permitted.append(web)
     for account, sites in groups.items():
-        guard(19200 + first(sites), [uid(EDGE), web])
+        guard(19200 + first(sites), permitted)
         guard(19300 + first(sites), [])
         for s in sites:
+            if native:
+                guard(19600 + s['slot'], [uid(account)])
+            if native and not staging:
+                continue
             if s.get('preview'):
                 guard(19400 + s['slot'], [uid(account), web])
             if s.get('source'):
@@ -289,7 +300,7 @@ def previews(groups, restore):
     write_nginx(changes)
 
 
-def configure(plan, account, sites, groups):
+def configure(plan, account, sites, groups, native=False):
     edge = account == EDGE
     port = 0 if edge else first(sites)
     folder = BASE / account
@@ -312,14 +323,14 @@ def configure(plan, account, sites, groups):
         if edge:
             target = 19200 + first(groups[s['account']])
         else:
-            target = (19500 if s.get('source') else 19400) + slot
+            target = (19600 if native else 19500 if s.get('source') else 19400) + slot
         item = dict(name='route-'+str(slot), site='site-'+str(slot), application_host=host,
                     address='127.0.0.1:'+str(target), health_path=PROBE)
-        if not edge:
+        if not edge and not native:
             item['tls'] = dict(server_name=plan['panel'] if s.get('source') else host,
                                ca_file=str(folder / 'trust.crt'))
         pool['backends'].append(item)
-    if not edge:
+    if not edge and not native:
         atomic(folder/'trust.crt', (CA/'ca.crt').read_bytes()+b'\n'+Path(
             '/var/lib/parallax-cp-host/preview-ca.crt').read_bytes(), 0o640, group)
     cfg = {k: str(v) for k, v in env.items()}
@@ -393,6 +404,8 @@ def main():
     parser.add_argument('action', choices=('install', 'renew', 'check', 'previews', 'restore-previews'))
     parser.add_argument('plan', type=Path, nargs='?', default=BASE/'plan.json')
     args = parser.parse_args()
+    if (BASE/'native.json').exists() and args.action in ('check', 'renew'):
+        os.execv(sys.executable, [sys.executable, '-IB', str(BIN/'native.py'), args.action])
     os.umask(0o077)
     BASE.mkdir(exist_ok=True)
     BASE.chmod(0o711)
@@ -400,6 +413,8 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX)
         plan = json.loads(args.plan.read_text())
         groups = checked(plan)
+        if (BASE/'native.json').exists():
+            raise ValueError('Native workers are active. Use native.py.')
         if args.action == 'install':
             install(plan, groups)
         elif args.action == 'renew':

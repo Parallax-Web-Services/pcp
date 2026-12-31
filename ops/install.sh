@@ -12,6 +12,13 @@ etc=/etc/parallax-cp
 data=/var/lib/parallax-cp
 pool=/etc/php/8.3/fpm/pool.d/parallax-dashboard.conf
 ng=/etc/nginx/conf.d
+native=false
+web=(nginx)
+if [[ -f /etc/pcp-aperture/native.json ]]; then
+    native=true
+    web=()
+    python3 -IB /opt/pcp-aperture/native.py check
+fi
 exec 9>/run/lock/parallax-cp-install.lock
 flock -x 9
 if [[ ! -f "$etc/installation" ]]; then
@@ -28,7 +35,7 @@ if [[ ! -f "$etc/installation" ]]; then
 fi
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
 # Branding uploads use GD even on hosts without WordPress.
-apt-get -q --no-install-recommends --no-remove -y -o DPkg::Lock::Timeout=90 install nginx php8.3-fpm php8.3-cli \
+apt-get -q --no-install-recommends --no-remove -y -o DPkg::Lock::Timeout=90 install "${web[@]}" php8.3-fpm php8.3-cli \
     php8.3-mysql php8.3-mbstring php8.3-xml php8.3-curl php8.3-sqlite3 php8.3-zip php8.3-gd composer mysql-server acl git openssh-client openssl ca-certificates curl bind9-dnsutils
 for name in parallax-panel parallax-build; do
     getent passwd "$name" >/dev/null || useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$name"
@@ -122,17 +129,18 @@ systemctl daemon-reload
 pool_config="$work/pool.conf"
 cp "$src/ops/dashboard-pool.conf" "$pool_config"
 if [[ -f "$etc/ingress.env" ]]; then
-    bash "$release/ops/backend-tls.sh"
+    if ! $native; then bash "$release/ops/backend-tls.sh"; fi
     . "$etc/ingress.env"
     printf 'env[PCP_PUBLIC_HOST] = %s\nenv[PCP_GATEWAY] = %s\nenv[APP_URL] = https://%s\n' "$PCP_PUBLIC_HOST" "$PCP_GATEWAY" "$PCP_PUBLIC_HOST" >> "$pool_config"
-    sed -e "s/@HOST@/$PCP_PUBLIC_HOST/g" -e "s/@GUEST@/$PCP_GUEST_IP/g" -e "s/@GATEWAY@/$PCP_GATEWAY/g" "$src/ops/nginx/ingress.conf.in" > "$work/ingress.conf"
+    if ! $native; then sed -e "s/@HOST@/$PCP_PUBLIC_HOST/g" -e "s/@GUEST@/$PCP_GUEST_IP/g" -e "s/@GATEWAY@/$PCP_GATEWAY/g" "$src/ops/nginx/ingress.conf.in" > "$work/ingress.conf"; fi
 fi
 previous=$(readlink -f "$base/current" || true)
 old_dashboard=false
 if [[ -f /etc/systemd/system/parallax-cp.service ]] && grep -q '/gunicorn ' /etc/systemd/system/parallax-cp.service && systemctl is-active --quiet parallax-cp.service; then
     old_dashboard=true
 fi
-files=("$pool" "$ng/parallax-dashboard.conf" "$ng/parallax-dashboard-ingress.conf" "$ng/00-parallax-preview.conf")
+files=("$pool")
+if ! $native; then files+=("$ng/parallax-dashboard.conf" "$ng/parallax-dashboard-ingress.conf" "$ng/00-parallax-preview.conf"); fi
 for i in "${!files[@]}"; do
     path=${files[i]}
     if [[ -f "$path" ]]; then
@@ -147,7 +155,7 @@ rollback() {
     done
     if [[ -n "$previous" && -d "$previous" ]]; then ln -sfnT "$previous" "$base/current"; fi
     php-fpm8.3 -t && systemctl reload php8.3-fpm || true
-    nginx -t && systemctl reload nginx || true
+    if ! $native; then nginx -t && systemctl reload nginx || true; fi
     if $old_dashboard; then systemctl enable --now parallax-cp.service || true; fi
     exit 1
 }
@@ -155,21 +163,27 @@ trap rollback ERR
 ln -s "$release" "$work/next"
 mv -Tf "$work/next" "$base/current"
 install -m 0644 "$pool_config" "$pool"
-install -m 0644 "$src/ops/nginx/loopback.conf" "$ng/parallax-dashboard.conf"
-if [[ -e "$work/ingress.conf" ]]; then install -m 0644 "$work/ingress.conf" "$ng/parallax-dashboard-ingress.conf"; else rm -f "$ng/parallax-dashboard-ingress.conf"; fi
-if [[ -f "$etc/fresh-nginx" && -L /etc/nginx/sites-enabled/default && "$(readlink -f /etc/nginx/sites-enabled/default)" = /etc/nginx/sites-available/default ]]; then unlink /etc/nginx/sites-enabled/default; fi
-printf '%s\n' 'server { listen 127.0.0.1:8443 ssl default_server; ssl_reject_handshake on; }' > "$ng/00-parallax-preview.conf"
+if ! $native; then
+    install -m 0644 "$src/ops/nginx/loopback.conf" "$ng/parallax-dashboard.conf"
+    if [[ -e "$work/ingress.conf" ]]; then install -m 0644 "$work/ingress.conf" "$ng/parallax-dashboard-ingress.conf"; else rm -f "$ng/parallax-dashboard-ingress.conf"; fi
+    if [[ -f "$etc/fresh-nginx" && -L /etc/nginx/sites-enabled/default && "$(readlink -f /etc/nginx/sites-enabled/default)" = /etc/nginx/sites-available/default ]]; then unlink /etc/nginx/sites-enabled/default; fi
+    printf '%s\n' 'server { listen 127.0.0.1:8443 ssl default_server; ssl_reject_handshake on; }' > "$ng/00-parallax-preview.conf"
+    nginx -t
+fi
 php-fpm8.3 -t
-nginx -t
 if $old_dashboard; then systemctl disable --now parallax-cp.service; fi
-systemctl enable --now mysql php8.3-fpm nginx parallax-cp-ops.socket parallax-cp-transfers.timer
+systemctl enable --now mysql php8.3-fpm "${web[@]}" parallax-cp-ops.socket parallax-cp-transfers.timer
 systemctl reload php8.3-fpm
-systemctl reload nginx
+if ! $native; then systemctl reload nginx; fi
 for attempt in {1..15}; do
     if curl -fsS --max-time 3 http://127.0.0.1:8740/login -o "$work/sign-in" && grep -Fq 'name="_token"' "$work/sign-in"; then break; fi
     sleep 1
 done
 grep -Fq 'name="_token"' "$work/sign-in"
-if [[ -f "$etc/ingress.env" ]]; then systemctl enable --now parallax-cp-backend-cert.timer; fi
+if $native; then
+    python3 -IB /opt/pcp-aperture/native.py check
+elif [[ -f "$etc/ingress.env" ]]; then
+    systemctl enable --now parallax-cp-backend-cert.timer
+fi
 trap - ERR
 echo 'Laravel operator sign-in is ready on 127.0.0.1:8740.'
