@@ -1,0 +1,6 @@
+[Unit]
+Description=Rotate private Aperture ingress certificates and reload SNI
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 -I /opt/pcp-aperture/install.py renew

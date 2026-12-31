@@ -1,0 +1,46 @@
+[Unit]
+Description=PCP Aperture gateway for %i
+Wants=network-online.target nginx.service
+Requires=pcp-aperture-filter.service
+After=network-online.target nginx.service pcp-aperture-filter.service
+
+[Service]
+User=pcpa-%i
+Group=pcpa-%i
+WorkingDirectory=/etc/pcp-aperture/%i
+EnvironmentFile=/etc/pcp-aperture/%i/gateway.env
+ExecStart=/opt/pcp-aperture/aperture
+Restart=always
+RestartSec=2
+TimeoutStopSec=130
+KillSignal=SIGTERM
+TasksMax=48
+MemoryMax=256M
+CPUQuota=100%
+LimitNOFILE=2048
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+InaccessiblePaths=-/srv -/var/lib/parallax-cp -/var/lib/parallax-cp-host -/etc/parallax-cp -/run/php -/run/mysqld
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

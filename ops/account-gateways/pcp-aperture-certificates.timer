@@ -1,0 +1,8 @@
+[Unit]
+Description=Check private Aperture certificates daily
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=30m
+[Install]
+WantedBy=timers.target

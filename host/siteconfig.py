@@ -334,6 +334,17 @@ def prepare(domain, webroot="public", wordpress_prefix=None, public_https=False)
     return publish(domain)
 
 
+def web_config_target(vhost, config, origins=Path("/etc/pcp-aperture/origins")):
+    """Keep an activated preview on its account gateway during PCP changes."""
+    if not vhost.exists() or not vhost.read_text().startswith("# Managed PCP Aperture preview\n"):
+        return vhost, config
+    origin = origins / vhost.name
+    prefix = "server {\n    listen 127.0.0.1:8443 ssl;\n"
+    if not origin.is_file() or not config.startswith(prefix) or not config.endswith("}\n"):
+        raise ValueError("Cannot safely update the Aperture preview origin.")
+    return origin, config[len(prefix):-2]
+
+
 def configure_web(domain, spec):
     user, webroot = spec["user"], spec["webroot"]
     home, store = HOMES / domain, REGISTRY / domain
@@ -409,6 +420,7 @@ php_admin_value[upload_tmp_dir] = {upload_tmp}
     }}
 }}
 """
+    vhost, nginx_config = web_config_target(vhost, nginx_config)
     changes = []
     for path, desired in ((pool, php_config), (vhost, nginx_config)):
         previous = path.read_text() if path.exists() else None

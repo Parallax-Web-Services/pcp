@@ -1,6 +1,6 @@
 # PCP — Parallax Control Panel
 
-PCP is a free, open-source hosting control panel for infrastructure you administer. The current checkout includes the Laravel operator dashboard, Parachute inventory review and an Aperture route planner. The [native host setup](docs/APERTURE_INTEGRATION.md#install-a-dedicated-native-host) installs a loopback gateway and local operator service for preconfigured sites. The [Ubuntu 24.04 pilot](docs/LEGACY_PILOT.md) has its own Nginx-based installer. The pinned Cipi projects are source references. Do not use their installers to install PCP.
+PCP is a free, open-source hosting control panel for infrastructure you administer. The current checkout includes the Laravel operator dashboard, Parachute inventory review and an Aperture route planner. The [native host setup](docs/APERTURE_INTEGRATION.md#install-a-dedicated-native-host) installs a loopback gateway and local operator service for preconfigured sites. The [Ubuntu 24.04 pilot](docs/LEGACY_PILOT.md) has its own Nginx-based installer. The optional [account gateways](docs/ACCOUNT_GATEWAYS.md) put Aperture in front of the pilot’s private application origins, with a separate process for each hosting account. The pinned Cipi projects are source references. Do not use their installers to install PCP.
 
 ## Build a site in Infinity
 
