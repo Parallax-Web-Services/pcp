@@ -6,6 +6,7 @@ use App\Models\Client;
 use App\Models\McpToken;
 use App\Models\Site;
 use App\Models\SiteArchive;
+use App\Services\GitHubDeployments;
 use App\Services\Hosting;
 use App\Services\NativeHosting;
 use App\Services\PanelBrand;
@@ -48,15 +49,26 @@ class SiteArchiveController
     {
         $domain = $this->host->domain($domain);
         abort_unless($this->known($request, $domain), 404);
-        DB::transaction(function () use ($request, $domain) {
-            abort_if(SiteArchive::withTrashed()->where('domain', $domain)->exists(), 409);
-            $archive = new SiteArchive;
-            $archive->domain = $domain;
-            $archive->archived_at = now();
-            $archive->archived_by = $request->user()->id;
-            $archive->save();
-            $this->invalidateRequests($domain);
-        });
+        $lock = GitHubDeployments::lock($domain);
+        if (! $lock->get()) {
+            return to_route('sites.show', $domain)->withErrors(['host' => 'Wait for this deployment to finish before archiving.']);
+        }
+        try {
+            DB::transaction(function () use ($request, $domain) {
+                abort_if(SiteArchive::withTrashed()->where('domain', $domain)->exists(), 409);
+                $archive = new SiteArchive;
+                $archive->domain = $domain;
+                $archive->archived_at = now();
+                $archive->archived_by = $request->user()->id;
+                $archive->save();
+                if (Schema::hasTable('github_deployments')) {
+                    DB::table('github_deployments')->where('domain', $domain)->update(['automatic' => false]);
+                }
+                $this->invalidateRequests($domain);
+            });
+        } finally {
+            $lock->release();
+        }
 
         return to_route('sites.index')->with('status', "$domain was archived. Hosting is unchanged.");
     }
@@ -116,6 +128,9 @@ class SiteArchiveController
             }
             DB::table('site_destinations')->whereIn('domain', $this->names->group($domain)['domains'])->delete();
             DB::table('site_domains')->where('site', $domain)->delete();
+            if (Schema::hasTable('github_deployments')) {
+                DB::table('github_deployments')->where('domain', $domain)->delete();
+            }
             Site::whereKey($domain)->delete();
             $item->delete();
         });

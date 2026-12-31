@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Site;
 use App\Models\SiteArchive;
+use App\Services\GitHubDeployments;
 use App\Services\Hosting;
 use App\Services\InfinityWorkspace;
 use App\Services\NativeHosting;
@@ -178,7 +179,10 @@ class SiteController
         }
         $tabs['backups'] = 'Backups';
 
-        return view('site', compact('domain', 'site', 'state') + $this->navigation($request, $tabs));
+        $github = $state && $request->user()->is_staff && $request->query('tab') === 'deployments'
+            ? app(GitHubDeployments::class)->connection($domain) : null;
+
+        return view('site', compact('domain', 'site', 'state', 'github') + $this->navigation($request, $tabs));
     }
 
     private function navigation(Request $request, array $tabs, bool $canArchive = true): array

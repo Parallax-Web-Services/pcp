@@ -1,8 +1,24 @@
 <?php
 
 use App\Models\Operator;
+use App\Services\GitHubDeployments;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+
+Artisan::command('pcp:github-poll', function (GitHubDeployments $deployments) {
+    $failed = false;
+    foreach (DB::table('github_deployments')->where('automatic', true)->orderBy('domain')->pluck('domain') as $domain) {
+        try {
+            $deployments->poll($domain);
+        } catch (DomainException $error) {
+            $this->error("$domain — ".$error->getMessage());
+            $failed = true;
+        }
+    }
+
+    return $failed ? 1 : 0;
+})->purpose('Check GitHub branches opted into automatic deployment');
 
 Artisan::command('pcp:mcp-ssh {alias? : OpenSSH alias for health only}
     {--label= : Public label for a health-only alias}

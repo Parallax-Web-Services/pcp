@@ -1,0 +1,20 @@
+[Unit]
+Description=Deploy opted-in GitHub branches through the PCP host service
+Requires=parallax-cp-ops.socket
+After=parallax-cp-ops.socket
+
+[Service]
+Type=oneshot
+User=parallax-panel
+Group=parallax-panel
+Environment=PCP_ENV_FILE=/etc/parallax-cp/dashboard.env
+WorkingDirectory=/opt/parallax-cp/current
+ExecStart=/usr/bin/php artisan pcp:github-poll --no-interaction
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/parallax-cp
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+TimeoutStartSec=infinity
+UMask=0077

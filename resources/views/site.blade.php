@@ -62,33 +62,7 @@
     @endif
   </section>
 @elseif($tab === 'deployments')
-<section class="card">
-  <div class="toolbar" id="releases"><h2>Site releases</h2></div>
-  @if($state['releases'] ?? [])
-    <div class="scroll"><table>
-      <thead><tr><th>Release ID</th><th>Installed (UTC)</th><th>Activation</th></tr></thead>
-      <tbody>
-      @foreach($state['releases'] as $release)
-        <tr><td class="mono" title="{{ $release['sha'] }}">{{ substr($release['sha'], 0, 14) }}</td><td>{{ $release['installed'] }}</td>
-          <td>
-            @if($state['active'] === $release['sha'])
-              <span class="pill live">Current</span>
-            @else
-              <form action="{{ route('sites.action', $domain) }}" method="post">
-                @csrf <input type="hidden" name="operation" value="activate"><input type="hidden" name="release" value="{{ $release['sha'] }}">
-                <button>Activate release</button>
-              </form>
-            @endif
-          </td>
-        </tr>
-      @endforeach
-      </tbody>
-    </table></div>
-  @else
-    <p class="empty">No release deployed.</p>
-  @endif
-  @if($state && auth()->user()->is_staff)<p class="foot">Deploy a Git bundle on the hosting server with <code>sudo parallax-cp deploy {{ $domain }} SITE.bundle COMMIT</code>.</p>@endif
-</section>
+  @include('partials.site-deployments')
 @elseif($tab === 'schedules')
   @include('schedules')
 @elseif($tab === 'domains')

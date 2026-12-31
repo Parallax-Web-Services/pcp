@@ -2,6 +2,7 @@
 """Local operator CLI and limited systemd socket service for the control panel."""
 
 import argparse
+from contextlib import contextmanager
 import fcntl
 import json
 import os
@@ -45,6 +46,10 @@ def parser():
     p.add_argument("release")
     p = subs.add_parser("stage-infinity", help="Stage the approved static Infinity build without activating it")
     p.add_argument("domain")
+    p = subs.add_parser("health-path", help="Set a release health path or disable checks with an empty path")
+    p.add_argument("domain")
+    p.add_argument("path")
+    subs.add_parser("check-health", help="Check the current site release").add_argument("domain")
     p = subs.add_parser("activate", help="Activate an already installed release")
     p.add_argument("domain")
     p.add_argument("release")
@@ -91,6 +96,13 @@ def dispatch(a):
         return activate(name, a.release)
     if a.action == "deploy":
         return deploy(name, a.bundle, a.release)
+    if a.action in ("health-path", "check-health"):
+        import deployments
+        if a.action == "health-path":
+            deployments.configure(name, a.path)
+        else:
+            deployments.check(name)
+        return deployments.state(name)
     if a.action == "backup":
         return {"backup": backup(name)}
     if a.action == "schedule":
@@ -112,19 +124,53 @@ def dispatch(a):
     return publish(name)
 
 
+@contextmanager
+def operations_lock():
+    with (ROOT / "operations.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def rpc(stream):
     limit = 6 * 1024 * 1024
     line = stream.readline(limit + 1)
     if len(line) > limit or not line.endswith(b"\n"):
         raise ValueError("Invalid host request.")
     payload = json.loads(line)
-    if not isinstance(payload, dict):
+    if not isinstance(payload, dict) or not isinstance(payload.get("domain"), str):
         raise ValueError("Invalid host request.")
+    if len(line) > 4096 and payload.get("action") != "files":
+        raise ValueError("Invalid host request.")
+    # A remote Git fetch must not block unrelated site operations. The GitHub
+    # adapter rechecks the expected release under the lock before installation.
+    if payload.get("action") in ("github-head", "github-deploy"):
+        import github_deploy
+        keys = {"action", "domain", "repository", "branch"}
+        if payload["action"] == "github-head" and set(payload) == keys:
+            return {"head": github_deploy.head(check_domain(payload["domain"]), payload["repository"], payload["branch"])}
+        if payload["action"] == "github-deploy" and set(payload) == keys | {"release", "previous", "health_path"}:
+            github_deploy.deploy(check_domain(payload["domain"]), payload["repository"], payload["branch"],
+                                 payload["release"], payload["previous"], health_path=payload["health_path"])
+            return
+        raise ValueError("Invalid GitHub request.")
+    if payload.get("action") not in ("health-path", "check-health", "files", "prepare", "activate", "schedule", "disable-job"):
+        raise ValueError("Unknown host operation.")
+    with operations_lock():
+        return local_request(payload)
+
+
+def local_request(payload):
+    if payload.get("action") == "health-path" and set(payload) == {"action", "domain", "path"}:
+        import deployments
+        deployments.configure(check_domain(payload["domain"]), payload["path"])
+        return
+    if payload.get("action") == "check-health" and set(payload) == {"action", "domain"}:
+        import deployments
+        deployments.check(check_domain(payload["domain"]))
+        return
     if payload.get("action") == "files" and set(payload) == {"action", "domain", "file"}:
         from sitefiles import handle
         return handle(check_domain(payload["domain"]), payload["file"])
-    if len(line) > 4096:
-        raise ValueError("Invalid host request.")
     if payload.get("action") == "prepare" and set(payload) == {
         "action",
         "domain",
@@ -183,12 +229,11 @@ def main():
             from infinity_stage import stage
             print(json.dumps(stage(a.domain), indent=2))
             return 0
-        with (ROOT / "operations.lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            if a.action == "rpc":
-                result = rpc(sys.stdin.buffer)
-                print(json.dumps({"ok": True, **(result or {})}), file=reply)
-            else:
+        if a.action == "rpc":
+            result = rpc(sys.stdin.buffer)
+            print(json.dumps({"ok": True, **(result or {})}), file=reply)
+        else:
+            with operations_lock():
                 print(json.dumps(dispatch(a), indent=2))
     except (
         ValueError,

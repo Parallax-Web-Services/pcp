@@ -56,6 +56,8 @@ Route::middleware(['auth', \App\Http\Middleware\PanelAccount::class])->group(fun
         Route::get('/sites/{domain}/files', [FileController::class, 'index'])->name('sites.files');
         Route::post('/sites/{domain}/files', [FileController::class, 'update'])->name('sites.files.update');
         Route::post('/sites/{domain}/action', [SiteController::class, 'action'])->name('sites.action');
+        Route::post('/sites/{domain}/deployments', [\App\Http\Controllers\DeploymentController::class, 'update'])
+            ->middleware(['operator', 'throttle:30,1,deployments'])->name('sites.deployments');
         Route::post('/sites/{domain}/native', [SiteController::class, 'activateNative'])->name('sites.native.activate');
     });
     if (config('infinity.enabled')) {

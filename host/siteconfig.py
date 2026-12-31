@@ -112,6 +112,8 @@ def active_release(domain):
 
 
 def publish(domain):
+    from deployments import state as deployment_state
+
     spec = spec_for(domain)
     registry = REGISTRY / domain
     if not (registry / "ready").is_file():
@@ -141,6 +143,7 @@ def publish(domain):
         **spec,
         "php": PHP,
         "active": active_release(domain),
+        "deployment": deployment_state(domain),
         "migration": read(migration) if migration.exists() else None,
         "schedules": list(read(schedules).values()) if schedules.exists() else [],
         "restored_schedules": read(imported_jobs) if imported_jobs.exists() else [],

@@ -228,5 +228,5 @@ def handle(domain, req):
         if not (parent / release).exists():
             os.utime(tree)
             tree.rename(parent / release)
-    releases.activate(domain, release)
+    releases.activate(domain, release, source="files")
     return {"release": release}

@@ -122,7 +122,7 @@ as_panel pcp:bootstrap-operator < "$etc/operator-password"
 as_panel view:cache
 
 install -m 0755 "$src/ops/parallax-cp" /usr/local/sbin/parallax-cp
-for unit in parallax-cp-transfers.timer parallax-cp-transfers.service parallax-cp-ops.socket parallax-cp-ops@.service parallax-cp-backend-cert.service parallax-cp-backend-cert.timer; do
+for unit in parallax-cp-transfers.timer parallax-cp-transfers.service parallax-cp-ops.socket parallax-cp-ops@.service parallax-cp-backend-cert.service parallax-cp-backend-cert.timer parallax-cp-github.timer parallax-cp-github.service; do
     install -m 0644 "$src/ops/$unit" "/etc/systemd/system/$unit"
 done
 systemctl daemon-reload
@@ -186,4 +186,5 @@ elif [[ -f "$etc/ingress.env" ]]; then
     systemctl enable --now parallax-cp-backend-cert.timer
 fi
 trap - ERR
+systemctl enable --now parallax-cp-github.timer
 echo 'Laravel operator sign-in is ready on 127.0.0.1:8740.'

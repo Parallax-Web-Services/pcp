@@ -13,6 +13,7 @@ import tarfile
 import tempfile
 from urllib.parse import urlsplit
 
+import deployments
 from panel import package, parachute
 from panel.package import digest, safe_name
 from siteconfig import (
@@ -98,9 +99,27 @@ def install_release(domain, sha, archive):
         tree.rename(target)
 
 
-def activate(domain, sha):
+def switch_release(home, sha):
+    if sha is None:
+        (home / "current").unlink()
+        return
+    target = home / "releases" / sha
+    if target.is_symlink() or not target.is_dir():
+        raise ValueError("Expected an installed release directory.")
+    temp = home / (".activate-" + secrets.token_hex(8))
+    temp.symlink_to(Path("releases") / sha)
+    try:
+        os.replace(temp, home / "current")
+    except BaseException:
+        temp.unlink(missing_ok=True)
+        raise
+
+
+def activate(domain, sha, *, source="manual"):
     valid_commit(sha)
     spec_for(domain)
+    if source not in ("manual", "bundle", "github", "files", "import", "restore"):
+        raise ValueError("Unknown deployment source.")
     home = HOMES / domain
     if (
         not (REGISTRY / domain / "ready").exists()
@@ -111,27 +130,74 @@ def activate(domain, sha):
         REGISTRY / domain / "restored-from"
     ).exists():
         raise ValueError("Finish the pending restore before activating this site.")
-    require_scripts(domain, home / "releases" / sha)
     previous = active_release(domain)
-    temp = home / (".activate-" + secrets.token_hex(8))
+    if not previous and os.path.lexists(home / "current"):
+        raise ValueError("Inspect the site's current release link before deploying.")
+    data = deployments.state(domain)
+    candidate = None
+    latest = data["last_check"]
+
+    def record(status, message):
+        # Build from the original journal so a failed receipt write can replace
+        # the candidate's success entry with the actual rollback outcome.
+        event = {
+            "at": stamp(), "release": sha, "previous": previous, "source": source,
+            "status": status, "message": message, "http": candidate["http"] if candidate else None,
+        }
+        deployments.save(domain, {
+            "path": data["path"], "last_check": latest,
+            "events": [event, *data["events"][:deployments.LIMIT - 1]],
+        })
+        return publish(domain)
+
+    switched = False
+    reason = "The release is missing a required scheduled script."
     try:
-        temp.symlink_to(Path("releases") / sha)
-        os.replace(temp, home / "current")
+        require_scripts(domain, home / "releases" / sha)
+        reason = "Could not switch releases."
+        if previous != sha:
+            switch_release(home, sha)
+            switched = True
+        reason = "The site worker could not be synchronized."
+        sync_origin(domain)
+        if data["path"]:
+            reason = "The health check could not complete."
+            candidate = latest = deployments.probe(domain, data["path"], sha)
+            if not candidate["ok"]:
+                reason = candidate["message"]
+                raise ValueError(reason)
+        reason = "Could not publish the new release status."
+        return record("activated", candidate["message"] if candidate else "Release activated.")
+    except Exception as failure:
+        status = "failed"
+        if switched:
+            recovery = "Could not restore the release link. Inspect the host."
+            try:
+                switch_release(home, previous)
+                if previous:
+                    recovery = "Previous files restored. Site worker recovery failed."
+                    latest = None
+                    sync_origin(domain)
+                    if data["path"]:
+                        recovery = "Previous files restored. Health verification failed."
+                        latest = deployments.probe(domain, data["path"], previous)
+                        if not latest["ok"]:
+                            raise ValueError(recovery)
+                    status = "rolled_back"
+                    reason += " Previous release restored."
+                else:
+                    reason += " First release withdrawn."
+            except Exception:
+                status = "rollback_failed"
+                reason += " " + recovery
         try:
-            sync_origin(domain)
-        except Exception:
-            if previous:
-                temp.symlink_to(Path("releases") / previous)
-                os.replace(temp, home / "current")
-            else:
-                (home / "current").unlink()
-            raise
-    finally:
-        temp.unlink(missing_ok=True)
-    return publish(domain)
+            record(status, reason)
+        except Exception as error:
+            raise ValueError(reason + " Status unavailable. Inspect the host.") from error
+        raise ValueError(reason) from failure
 
 
-def deploy(domain, bundle, sha):
+def deploy(domain, bundle, sha, *, source="bundle"):
     site = spec_for(domain)
     user = "parallax-build"
     valid_commit(sha)
@@ -183,7 +249,7 @@ def deploy(domain, bundle, sha):
                 stdout=output,
             )
         install_release(site["domain"], sha, archive)
-    return activate(domain, sha)
+    return activate(domain, sha, source=source)
 
 
 def backup(domain):
@@ -308,6 +374,7 @@ def import_site(folder, target):
 
 
 def restore_into(target, saved, manifest, token):
+    source = "import" if manifest.get("format") == package.FORMAT else "restore"
     sha = valid_commit(manifest.get("release"))
     if manifest.get("webroot") not in WEBROOTS:
         raise ValueError("Unknown document root in the package.")
@@ -339,7 +406,7 @@ def restore_into(target, saved, manifest, token):
     if complete.exists() and complete.read_text() == token:
         if prefix is not None:
             configure_web(target, spec_for(target))
-        return publish(target) if active_release(target) else activate(target, sha)
+        return publish(target) if active_release(target) else activate(target, sha, source=source)
     if active_release(target):
         raise ValueError("The destination already has an active release.")
     prepare(target, manifest["webroot"], prefix, manifest.get("publicHttps") is True)
@@ -397,7 +464,7 @@ def restore_into(target, saved, manifest, token):
             ),
         )
     atomic(complete, token)
-    return activate(target, sha)
+    return activate(target, sha, source=source)
 
 
 def wordpress_origin_pattern(origins, private):
