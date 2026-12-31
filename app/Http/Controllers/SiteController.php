@@ -74,6 +74,7 @@ class SiteController
             $group = $this->names->group($domain);
             abort_unless(in_array($hostname, $group['domains'], true), 404);
             abort_if(SiteArchive::withTrashed()->where('domain', $domain)->exists(), 404);
+            \App\Models\SiteLaunch::beforeChange($domain);
             DB::table('site_destinations')->updateOrInsert(['domain' => $hostname], [
                 'node' => $node, 'redirect' => $redirect, 'title' => $fields['title'] ?? null,
             ]);
@@ -182,7 +183,12 @@ class SiteController
         $github = $state && $request->user()->is_staff && $request->query('tab') === 'deployments'
             ? app(GitHubDeployments::class)->connection($domain) : null;
 
-        return view('site', compact('domain', 'site', 'state', 'github') + $this->navigation($request, $tabs));
+        $canLaunch = $request->user()->is_staff && $state && ! isset($state['wordpressPrefix'])
+            && empty($state['migration']) && $request->query('tab', 'overview') === 'overview'
+            && app(\App\Services\SiteLaunches::class)->available();
+        $launch = $canLaunch ? \App\Models\SiteLaunch::forSite($domain) : null;
+
+        return view('site', compact('domain', 'site', 'state', 'github', 'launch', 'canLaunch') + $this->navigation($request, $tabs));
     }
 
     private function navigation(Request $request, array $tabs, bool $canArchive = true): array

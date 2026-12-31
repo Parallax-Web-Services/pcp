@@ -47,6 +47,9 @@
   </section>
   @include('partials.site-resolution')
 </div>
+@if($canLaunch && ($launch || (empty($state['publicHttps']) && $names['primary'] === $domain)))
+  @include('partials.site-launch')
+@endif
 @elseif($tab === 'backups')
   <section class="card padded">
     <h2>Backups</h2>

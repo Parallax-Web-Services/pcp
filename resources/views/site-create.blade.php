@@ -26,6 +26,23 @@
         </select>
         <p class="hint">Give this client hosting access to the site and all its domains. Their existing sites stay assigned.</p>
       @endif
+      @unless($nativeMode)
+        <label for="setup">Hosting setup</label>
+        <select name="setup" id="setup">
+          <option value="directory">Directory only</option>
+          <option value="private" @selected(old('setup') === 'private')>Prepare private hosting</option>
+          @if($canLaunch)<option value="public" @selected(old('setup') === 'public')>Hosting + automatic HTTPS</option>@endif
+        </select>
+        <div id="setup-root">
+          <label for="webroot">Document root within each release</label>
+          <select name="webroot" id="webroot">
+            @foreach(['public', 'public_html', 'httpdocs'] as $root)
+              <option @selected(old('webroot') === $root)>{{ $root }}</option>
+            @endforeach
+          </select>
+        </div>
+        @if($canLaunch)<p class="hint" id="setup-public">This authorizes publication when a release passes its checks and you verify DNS for every name. Aliases will redirect to the primary domain.</p>@endif
+      @endunless
       <div class="add-site-actions">
         <button class="primary" type="submit">Add site</button>
         <a class="button" href="{{ route('sites.index') }}">Cancel</a>
@@ -33,8 +50,12 @@
     </form>
     <aside class="add-site-note">
       <h2>What happens next?</h2>
-      <p>{{ $panelBrand->shortName }} adds this site to your directory. You can then {{ $nativeMode ? 'review its Aperture route' : 'prepare private hosting and choose a document root' }}.</p>
-      <p>Adding a site leaves DNS and public traffic unchanged.</p>
+      <p>{{ $panelBrand->shortName }} adds this site to your directory. @if($nativeMode)You can then review its Aperture route.@else Private hosting also creates an isolated PHP pool, a database and a local HTTPS preview.@endif</p>
+      @if($canLaunch)
+        <p>Automatic HTTPS gives you DNS records to add at your provider. Once verified, the server can issue a certificate and publish your site.</p>
+      @else
+        <p>Adding a site leaves DNS and public traffic unchanged.</p>
+      @endif
       <a href="{{ route('imports.index') }}">Import an existing site instead</a>
     </aside>
   </div>

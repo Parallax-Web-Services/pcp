@@ -1,0 +1,16 @@
+[Unit]
+Description=Verify DNS and publish approved sites from the paired PCP guest
+After=network-online.target apache2.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/bin/python3 -IB /opt/parallax-cp-launch/worker.py
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectHome=read-only
+ProtectSystem=full
+ReadWritePaths=/etc/apache2/sites-enabled /etc/letsencrypt
+TimeoutStartSec=15min
+UMask=0077

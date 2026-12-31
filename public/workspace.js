@@ -13,6 +13,17 @@
         });
     }
 
+    const hosting = document.querySelector('.add-site-form #setup');
+    if (hosting) {
+        const update = () => {
+            document.getElementById('setup-root').hidden = hosting.value === 'directory';
+            const note = document.getElementById('setup-public');
+            if (note) note.hidden = hosting.value !== 'public';
+        };
+        hosting.addEventListener('change', update);
+        update();
+    }
+
     const labels = {
         site_match: 'Site matches', wrong_site: 'Site mismatch',
         match: 'IP matches', shared: 'Shared IP', redirect: 'Redirect OK', redirect_seen: 'Redirect',
@@ -75,6 +86,19 @@
         container.replaceChildren(info, facts);
     }
 
+    function copyValue(copy, code) {
+        copy.onclick = async () => {
+            try {
+                await navigator.clipboard.writeText(code.textContent);
+                copy.textContent = 'Copied';
+            } catch {
+                window.getSelection().selectAllChildren(code);
+                copy.textContent = 'Selected';
+            }
+        };
+    }
+    document.querySelectorAll('[data-copy-record]').forEach(button => copyValue(button, button.previousElementSibling));
+
     // Use only the authorized check for this exact hostname, even for www and its bare name.
     const setup = document.querySelector('#dns-setup');
     const results = new WeakMap();
@@ -99,15 +123,7 @@
             copy.type = 'button';
             copy.textContent = 'Copy';
             copy.setAttribute('aria-label', 'Copy ' + label + ' ' + value);
-            copy.onclick = async () => {
-                try {
-                    await navigator.clipboard.writeText(value);
-                    copy.textContent = 'Copied';
-                } catch {
-                    window.getSelection().selectAllChildren(code);
-                    copy.textContent = 'Selected';
-                }
-            };
+            copyValue(copy, code);
             row.append(key, code, copy);
             plan.append(row);
         };

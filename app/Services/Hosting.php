@@ -66,6 +66,10 @@ class Hosting
         } finally {
             fclose($socket);
         }
+        if ($action === 'launch-finish' && ! is_bool($reply['ok'] ?? null)) {
+            // A dropped reply can follow a successful commit. Signal the proxy to reconcile.
+            abort(503, 'The host has not confirmed the launch.');
+        }
         if (($reply['ok'] ?? false) !== true) {
             throw new DomainException($reply['error'] ?? 'The host did not confirm this operation. Refresh the site before retrying.');
         }

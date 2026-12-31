@@ -32,6 +32,7 @@ class SiteDomainController
             $site = Site::find($domain);
             abort_unless($site || in_array($domain, $configured, true), 404);
             abort_if(SiteArchive::withTrashed()->where('domain', $domain)->exists(), 404);
+            \App\Models\SiteLaunch::beforeChange($domain);
             $group = $names->group($domain);
             $links = DB::table('site_domains')->where('site', $domain);
             $operation = $data['operation'];

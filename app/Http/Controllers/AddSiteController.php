@@ -9,6 +9,7 @@ use App\Services\Hosting;
 use App\Services\InfinityWorkspace;
 use App\Services\NativeHosting;
 use App\Services\SiteDomains;
+use App\Services\SiteLaunches;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 
 class AddSiteController
 {
-    public function create(Request $request, NativeHosting $native, InfinityWorkspace $workspace)
+    public function create(Request $request, NativeHosting $native, InfinityWorkspace $workspace, SiteLaunches $launches)
     {
         $draft = null;
         if ($request->filled('draft')) {
@@ -28,17 +29,24 @@ class AddSiteController
 
         return view('site-create', [
             'draft' => $draft, 'nativeMode' => $native->enabled(), 'selectedClient' => $client['client'] ?? null,
+            'canLaunch' => $launches->available(),
             'clients' => Client::with('user')->orderBy('name')->get(),
         ]);
     }
 
-    public function store(Request $request, Hosting $host, NativeHosting $native, SiteDomains $names)
+    public function store(Request $request, Hosting $host, NativeHosting $native, SiteDomains $names, SiteLaunches $launches)
     {
         $data = $request->validate([
             'client' => 'nullable|integer|exists:pcp_clients,user_id',
             'domain' => ['required', 'string', 'max:254'],
             'aliases' => ['nullable', 'string', 'max:8192'],
+            'setup' => 'nullable|in:directory,private,public',
+            'webroot' => 'nullable|in:public,public_html,httpdocs',
         ]);
+        $setup = $data['setup'] ?? 'directory';
+        if (($native->enabled() && $setup !== 'directory') || ($setup === 'public' && ! $launches->available())) {
+            return back()->withInput()->withErrors(['setup' => 'This host does not support the selected setup.']);
+        }
         $domain = $names->hostname($data['domain'], 'domain');
         $aliases = [];
         foreach (preg_split('/[\s,]+/', $data['aliases'] ?? '', -1, PREG_SPLIT_NO_EMPTY) as $alias) {
@@ -88,6 +96,20 @@ class AddSiteController
             }
         });
 
-        return to_route('sites.show', $domain)->with('status', "$domain was added to Sites. Hosting and DNS are unchanged.");
+        if ($setup === 'directory') {
+            return to_route('sites.show', $domain)->with('status', "$domain was added to Sites. Hosting and DNS are unchanged.");
+        }
+        try {
+            $launches->prepare($domain, $data['webroot'] ?? 'public');
+            if ($setup === 'public') {
+                $launches->start($domain, $request->user()->id);
+            }
+        } catch (DomainException $error) {
+            return to_route('sites.show', $domain)->withErrors(['setup' => "Site added. ".$error->getMessage()]);
+        }
+
+        return to_route('sites.show', $domain)->with('status', $setup === 'public'
+            ? 'Private hosting is ready. Deploy your site and add the DNS records below.'
+            : 'Private hosting is ready. Deploy your first release from GitHub or the file manager.');
     }
 }

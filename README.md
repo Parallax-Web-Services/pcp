@@ -10,6 +10,8 @@ PCP is a free, open-source hosting control panel for infrastructure you administ
 
 Start in **Sites**. Select a domain for hosting and public DNS, or use the arrow beside it to open its public HTTPS address in a separate tab. That address follows public DNS and may still lead to the original host during a migration. Private preview listeners stay on loopback. Builder-only projects open their authenticated draft preview.
 
+Operators can [prepare hosting and automate HTTPS](docs/SITE-LAUNCH.md) from **Sites → Add site**. A paired proxy verifies every domain and the active release before publishing.
+
 Open **Sites → Deployments** to [review a GitHub commit, deploy it and configure automatic rollback](docs/DEPLOYMENTS.md). Operators can opt into automatic deployments after a manual deployment passes its health check. Assigned clients can review deployment history and activate installed releases.
 
 In **Clients**, assign several sites to one account. Each hosting assignment includes all the domains attached to that site. Builder access is separate. Under **Sites → Domains**, operators can link names, choose **Make primary** to change the site listing and public preview, and check each name independently. The original hosting name stays attached to the site and its releases. These edits leave DNS, certificates and web routing unchanged.

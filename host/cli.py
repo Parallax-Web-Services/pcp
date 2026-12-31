@@ -153,13 +153,21 @@ def rpc(stream):
                                  payload["release"], payload["previous"], health_path=payload["health_path"])
             return
         raise ValueError("Invalid GitHub request.")
-    if payload.get("action") not in ("health-path", "check-health", "files", "prepare", "activate", "schedule", "disable-job"):
+    if payload.get("action") not in ("health-path", "check-health", "files", "prepare", "activate", "schedule", "disable-job",
+                                     "launch-preflight", "launch-stage", "launch-finish", "launch-revert"):
         raise ValueError("Unknown host operation.")
     with operations_lock():
         return local_request(payload)
 
 
 def local_request(payload):
+    if payload.get("action") in ("launch-preflight", "launch-stage", "launch-finish", "launch-revert"):
+        if set(payload) != {"action", "domain", "release", "id"}:
+            raise ValueError("Invalid site launch request.")
+        import launch_route
+        call = {"launch-preflight": launch_route.preflight, "launch-stage": launch_route.stage, "launch-finish": launch_route.finish,
+                "launch-revert": launch_route.revert}[payload["action"]]
+        return call(check_domain(payload["domain"]), payload["release"], payload["id"])
     if payload.get("action") == "health-path" and set(payload) == {"action", "domain", "path"}:
         import deployments
         deployments.configure(check_domain(payload["domain"]), payload["path"])

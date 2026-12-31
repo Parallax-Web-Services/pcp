@@ -56,6 +56,7 @@ class SiteArchiveController
         try {
             DB::transaction(function () use ($request, $domain) {
                 abort_if(SiteArchive::withTrashed()->where('domain', $domain)->exists(), 409);
+                \App\Models\SiteLaunch::beforeChange($domain, true);
                 $archive = new SiteArchive;
                 $archive->domain = $domain;
                 $archive->archived_at = now();
@@ -104,6 +105,9 @@ class SiteArchiveController
         DB::transaction(function () use ($domain, $archive) {
             // Bind deletion to this specific archive, even if the domain is reused later.
             $item = SiteArchive::where('domain', $domain)->lockForUpdate()->findOrFail($archive);
+            if (Schema::hasTable('site_launches')) {
+                \App\Models\SiteLaunch::where('domain', $domain)->delete();
+            }
             $clients = Client::whereJsonContains('hosting', $domain);
             if (Schema::hasColumn('pcp_clients', 'file_domains')) {
                 $clients->orWhereJsonContains('file_domains', $domain);

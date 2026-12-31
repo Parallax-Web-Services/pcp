@@ -13,6 +13,7 @@ use App\Http\Controllers\SessionController;
 use App\Http\Controllers\SiteArchiveController;
 use App\Http\Controllers\SiteController;
 use App\Http\Controllers\SiteDomainController;
+use App\Http\Controllers\SiteLaunchController;
 use App\Http\Controllers\StartupKitController;
 use App\Http\Controllers\TransferController;
 use Illuminate\Support\Facades\Route;
@@ -56,6 +57,8 @@ Route::middleware(['auth', \App\Http\Middleware\PanelAccount::class])->group(fun
         Route::get('/sites/{domain}/files', [FileController::class, 'index'])->name('sites.files');
         Route::post('/sites/{domain}/files', [FileController::class, 'update'])->name('sites.files.update');
         Route::post('/sites/{domain}/action', [SiteController::class, 'action'])->name('sites.action');
+        Route::post('/sites/{domain}/launch', [SiteLaunchController::class, 'update'])
+            ->middleware(['operator', 'throttle:15,1,site-launch'])->name('sites.launch');
         Route::post('/sites/{domain}/deployments', [\App\Http\Controllers\DeploymentController::class, 'update'])
             ->middleware(['operator', 'throttle:30,1,deployments'])->name('sites.deployments');
         Route::post('/sites/{domain}/native', [SiteController::class, 'activateNative'])->name('sites.native.activate');
@@ -137,6 +140,8 @@ Route::get('/brand/{revision}/{asset}', [BrandingController::class, 'asset'])
     ->whereUuid('revision')->whereIn('asset', ['logo', 'favicon', 'theme.css'])->withoutMiddleware('web')->name('branding.asset');
 Route::get('/cloud/nodes', [NodeController::class, 'feed'])->withoutMiddleware('web')->middleware('throttle:60,1,cloud-nodes');
 Route::get('/workspace.js', [SiteController::class, 'script'])->withoutMiddleware('web');
+Route::post('/internal/site-launch', [SiteLaunchController::class, 'worker'])
+    ->withoutMiddleware('web')->middleware('throttle:120,1,launch-worker');
 Route::get('/hedwig.js', [\App\Http\Controllers\HedwigDomainController::class, 'script'])->withoutMiddleware('web');
 Route::get('/hedwig.css', [\App\Http\Controllers\HedwigController::class, 'stylesheet'])->withoutMiddleware('web');
 Route::post('/hedwig/collect', \App\Http\Controllers\HedwigIngestController::class)

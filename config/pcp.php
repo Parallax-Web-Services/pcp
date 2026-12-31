@@ -3,6 +3,7 @@
 return [
     'oauth_redirect_uris' => env('PCP_OAUTH_REDIRECT_URIS', ''),
     'action_socket' => env('PCP_ACTION_SOCKET'),
+    'launch_key_file' => env('PCP_LAUNCH_KEY_FILE', '/etc/parallax-cp/launch.key'),
     'hostname' => env('PCP_PUBLIC_HOST'),
     'directory' => env('PCP_DIRECTORY_FILE', '/etc/parallax-cp/directory.json'),
     'gateway' => env('PCP_GATEWAY'),

@@ -356,40 +356,18 @@ def web_config_target(vhost, config, origins=Path("/etc/pcp-aperture/origins")):
     return origin, config[len(prefix):-2]
 
 
-def configure_web(domain, spec):
-    user, webroot = spec["user"], spec["webroot"]
-    home, store = HOMES / domain, REGISTRY / domain
+def php_pool(domain, spec):
+    user = spec["user"]
+    home = HOMES / domain
     public_https = spec.get("publicHttps", False)
-    pool = Path(f"/etc/php/{PHP}/fpm/pool.d/{user}.conf")
-    vhost = Path(f"/etc/nginx/conf.d/parallax-{user}.conf")
-    private_php, media_locations = "", ""
+    sock = f"/run/php/{user}.sock"
+    private_php = ""
     upload_tmp = home / "shared/tmp"
     if "wordpressPrefix" in spec:
-        # PHP can rename an upload into the media directory without inheriting its ACL.
-        # Keep the temporary directory private, and let WordPress's final chmod enable reader access.
         upload_tmp = home / "shared/php-uploads"
-        identity = pwd.getpwnam(user)
-        managed_dir(upload_tmp, identity.pw_uid, identity.pw_gid, 0o700)
-        run(["setfacl", "-d", "-m", "u:www-data:r--", upload_tmp])
         if not public_https:
             private_php = "php_admin_value[auto_prepend_file] = /opt/parallax-cp/current/host/wordpress-preview.php\n"
-            media_locations = """
-    add_header Content-Security-Policy "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'self'" always;
-    add_header X-DNS-Prefetch-Control off always;
-    add_header Referrer-Policy no-referrer always;
-"""
-        media_locations += f"""
-    if ($uri ~* "(^|/)(error_log([.][0-9]+([.]gz)?)?|wp-config[.]php([.~][^/]*)?)(/|$)|[.](log|sql)([.]gz)?$") {{ return 404; }}
-    location ^~ /wp-content/uploads/ {{
-        alias {home}/shared/uploads/;
-        disable_symlinks on;
-        autoindex off;
-        if ($uri ~* "(^|/)[.]|[.](php[0-9]*|phtml|phar)([./]|$)") {{ return 404; }}
-        add_header X-Content-Type-Options nosniff always;
-    }}
-"""
-    sock = f"/run/php/{user}.sock"
-    php_config = f"""[{user}]
+    return f"""[{user}]
 user = {user}
 group = {user}
 listen = {sock}
@@ -411,6 +389,40 @@ php_admin_value[session.save_path] = {home}/shared/sessions
 php_admin_value[upload_tmp_dir] = {upload_tmp}
 {private_php}php_admin_flag[display_errors] = off
 """
+
+
+def configure_web(domain, spec):
+    user, webroot = spec["user"], spec["webroot"]
+    home, store = HOMES / domain, REGISTRY / domain
+    public_https = spec.get("publicHttps", False)
+    pool = Path(f"/etc/php/{PHP}/fpm/pool.d/{user}.conf")
+    vhost = Path(f"/etc/nginx/conf.d/parallax-{user}.conf")
+    media_locations = ""
+    if "wordpressPrefix" in spec:
+        # PHP can rename an upload into the media directory without inheriting its ACL.
+        # Keep the temporary directory private, and let WordPress's final chmod enable reader access.
+        upload_tmp = home / "shared/php-uploads"
+        identity = pwd.getpwnam(user)
+        managed_dir(upload_tmp, identity.pw_uid, identity.pw_gid, 0o700)
+        run(["setfacl", "-d", "-m", "u:www-data:r--", upload_tmp])
+        if not public_https:
+            media_locations = """
+    add_header Content-Security-Policy "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'self'" always;
+    add_header X-DNS-Prefetch-Control off always;
+    add_header Referrer-Policy no-referrer always;
+"""
+        media_locations += f"""
+    if ($uri ~* "(^|/)(error_log([.][0-9]+([.]gz)?)?|wp-config[.]php([.~][^/]*)?)(/|$)|[.](log|sql)([.]gz)?$") {{ return 404; }}
+    location ^~ /wp-content/uploads/ {{
+        alias {home}/shared/uploads/;
+        disable_symlinks on;
+        autoindex off;
+        if ($uri ~* "(^|/)[.]|[.](php[0-9]*|phtml|phar)([./]|$)") {{ return 404; }}
+        add_header X-Content-Type-Options nosniff always;
+    }}
+"""
+    sock = f"/run/php/{user}.sock"
+    php_config = php_pool(domain, spec)
     nginx_config = f"""server {{
     listen 127.0.0.1:8443 ssl;
     server_name {domain};
